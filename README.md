@@ -23,11 +23,11 @@ has every diagram type and how the times are measured.
 
 | | PlantUML | gopuml (dot) | gopuml (gogv) |
 |---|---:|---:|---:|
-| Start time (one small sequence diagram) | 706 ms | 14 ms | 13 ms |
-| Rendering: packet (17 cases) | 754 ms (44 ms per case) | 18 ms (1.1 ms per case) | 17 ms (1.0 ms per case) |
-| Rendering: mindmap (30 cases) | 777 ms (26 ms per case) | 21 ms (0.7 ms per case) | 18 ms (0.6 ms per case) |
-| Rendering: salt (39 cases) | 765 ms (20 ms per case) | 25 ms (0.6 ms per case) | 19 ms (0.5 ms per case) |
-| Rendering: chen_eer (31 cases) | 861 ms (28 ms per case) | 95 ms (3.1 ms per case) | 20 ms (0.6 ms per case) |
+| Start time (one small sequence diagram) | 737 ms | 13 ms | 13 ms |
+| Rendering: packet (17 cases) | 745 ms (44 ms per case) | 17 ms (1.0 ms per case) | 15 ms (0.9 ms per case) |
+| Rendering: mindmap (30 cases) | 743 ms (25 ms per case) | 22 ms (0.7 ms per case) | 19 ms (0.6 ms per case) |
+| Rendering: salt (39 cases) | 722 ms (19 ms per case) | 18 ms (0.5 ms per case) | 17 ms (0.4 ms per case) |
+| Rendering: chen_eer (31 cases) | 814 ms (26 ms per case) | 91 ms (2.9 ms per case) | 18 ms (0.6 ms per case) |
 
 The [landing page](https://ekalinin.github.io/gopuml/) has a
 [playground](https://ekalinin.github.io/gopuml/#playground) that renders
@@ -92,21 +92,21 @@ Download the archive of your system and `checksums.txt` from the release page,
 or with the GitHub CLI:
 
 ```sh
-gh release download v0.4.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt
+gh release download v0.5.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt
 ```
 
 or with `curl`:
 
 ```sh
-curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.4.0/gopuml_0.4.0_darwin_arm64.tar.gz
-curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.4.0/checksums.txt
+curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.5.0/gopuml_0.5.0_darwin_arm64.tar.gz
+curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.5.0/checksums.txt
 ```
 
 then check and unpack it:
 
 ```sh
 shasum -a 256 --ignore-missing -c checksums.txt   # sha256sum on linux
-tar xzf gopuml_0.4.0_darwin_arm64.tar.gz plantuml
+tar xzf gopuml_0.5.0_darwin_arm64.tar.gz plantuml
 ./plantuml --version
 ```
 
@@ -120,7 +120,7 @@ xattr -d com.apple.quarantine plantuml
 With Go 1.26 or later, the command line can also be installed from source:
 
 ```sh
-go install github.com/ekalinin/gopuml/cmd/plantuml@v0.4.0
+go install github.com/ekalinin/gopuml/cmd/plantuml@v0.5.0
 ```
 
 ## Building
