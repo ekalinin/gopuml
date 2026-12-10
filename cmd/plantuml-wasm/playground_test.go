@@ -47,9 +47,10 @@ func runNode(t *testing.T, dir, script string, v any) {
 // playgroundResult is a render result of the playground, with the start of
 // its SVG.
 type playgroundResult struct {
-	SVG   string `json:"svg"`
-	Type  string `json:"type"`
-	Error *struct {
+	SVG         string `json:"svg"`
+	Type        string `json:"type"`
+	DiagramType string `json:"diagramType"`
+	Error       *struct {
 		Kind    string `json:"kind"`
 		Message string `json:"message"`
 		Line    int    `json:"line"`
@@ -59,17 +60,22 @@ type playgroundResult struct {
 
 func TestPlayground(t *testing.T) {
 	// Spec scenarios "Sequence diagram", "Syntax error", "Graph-based
-	// diagram", "Example diagram" and "Download" of landing-page, with the
+	// diagram", "Example diagram", "Choose an example by diagram type"
+	// and "Download" of landing-page, with the
 	// module of this build. The DOM part is checked by hand in a browser.
 	dir := build(t)
 	script := `import { load } from './plantuml.mjs';
 import { createPlayground, examples, download } from 'PLAYGROUND';
 const pg = createPlayground(load);
-const show = async (r) => ({
-  svg: r.svg ? (await r.svg.text()).slice(0, 5) : '',
-  type: r.svg ? r.svg.type : '',
-  error: r.error,
-});
+const show = async (r) => {
+  const svg = r.svg ? await r.svg.text() : '';
+  return {
+    svg: svg.slice(0, 5),
+    type: r.svg ? r.svg.type : '',
+    diagramType: svg.match(/data-diagram-type="([^"]+)"/)?.[1] ?? '',
+    error: r.error,
+  };
+};
 const out = { examples: {} };
 for (const e of examples) {
   out.examples[e.name] = await show(await pg.render(e.source));
@@ -97,12 +103,39 @@ process.exit(0);
 	}
 	runNode(t, dir, script, &out)
 
-	if len(out.Examples) < 2 {
-		t.Errorf("%d examples, want sequence and activity examples", len(out.Examples))
+	for name, want := range map[string]string{
+		"Sequence diagram":                           "SEQUENCE",
+		"Sequence diagram with groups and notes":     "SEQUENCE",
+		"Activity diagram":                           "ACTIVITY",
+		"Activity diagram with swimlanes and a loop": "ACTIVITY",
+		"Activity diagram (legacy syntax)":           "ACTIVITY",
+		"Class diagram":                              "CLASS",
+		"Object diagram":                             "CLASS",
+		"Use case diagram":                           "DESCRIPTION",
+		"Component diagram":                          "DESCRIPTION",
+		"Deployment diagram":                         "DESCRIPTION",
+		"ArchiMate diagram":                          "DESCRIPTION",
+		"State diagram":                              "STATE",
+		"Packet diagram":                             "PACKET",
+		"Gantt chart":                                "GANTT",
+		"Mind map":                                   "MINDMAP",
+		"Work breakdown structure (WBS)":             "WBS",
+		"Timing diagram":                             "TIMING",
+		"Salt wireframe":                             "SALT",
+		"Entity-relationship diagram (Chen)":         "CHEN_EER",
+		"JSON diagram":                               "JSON",
+		"YAML diagram":                               "YAML",
+		"HCL diagram":                                "HCL",
+	} {
+		if r, ok := out.Examples[name]; !ok {
+			t.Errorf("missing playground example %q", name)
+		} else if r.DiagramType != want {
+			t.Errorf("example %q: SVG diagram type %q, want %q", name, r.DiagramType, want)
+		}
 	}
 	for name, r := range out.Examples {
-		if r.Error != nil || r.SVG != "<svg " {
-			t.Errorf("example %q: error %+v, svg %q", name, r.Error, r.SVG)
+		if r.Error != nil || r.SVG != "<svg " || r.DiagramType == "" {
+			t.Errorf("example %q: error %+v, svg %q, diagram type %q", name, r.Error, r.SVG, r.DiagramType)
 		}
 	}
 	if r := out.Sequence; r.Error != nil || r.SVG != "<svg " || r.Type != "image/svg+xml" {
