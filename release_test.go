@@ -320,7 +320,7 @@ func TestReleaseWorkflow(t *testing.T) {
 }
 
 // comparisonHeader is the header row of the comparison table of the notes.
-var comparisonHeader = regexp.MustCompile(`(?m)^\| \| PlantUML \d+\.\d+\.\d+ \(Java\) \| gopuml \|$`)
+var comparisonHeader = regexp.MustCompile(`(?m)^\| \| PlantUML \d+\.\d+\.\d+ \(Java\) \| gopuml( \(dot\) \| gopuml \(gogv\))? \|$`)
 
 // checkReleaseNotes checks the notes of a release (release: Release notes)
 // against the README: every row of their table of supported diagrams is
@@ -369,7 +369,7 @@ func checkReleaseNotes(notes, readme string) error {
 	// The comparison names the upstream version the release was measured
 	// against.
 	if !comparisonHeader.MatchString(notes) {
-		errs = append(errs, fmt.Errorf("no %q row", "| | PlantUML <version> (Java) | gopuml |"))
+		errs = append(errs, errors.New("no PlantUML and gopuml comparison header"))
 	}
 	for _, want := range []string{
 		"| Start time (one small sequence diagram) |",

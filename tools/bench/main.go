@@ -38,13 +38,14 @@ import (
 	"time"
 
 	"github.com/ekalinin/gopuml/internal/conformance"
+	"github.com/ekalinin/gopuml/internal/security"
 	"github.com/ekalinin/gopuml/internal/version"
 )
 
 // types are the supported diagram types, as the type field of the curated
 // cases names them, in the order of the table.
 var types = []string{"sequence", "class", "description", "state", "activity",
-	"packet", "gantt", "mindmap", "wbs", "timing", "salt", "chen_eer"}
+	"packet", "gantt", "mindmap", "wbs", "timing", "salt", "chen_eer", "dot", "json", "yaml", "hcl"}
 
 // startDiagram is the small diagram of the start time.
 const startDiagram = "@startuml\nAlice -> Bob : hello\nBob --> Alice : ok\n@enduml\n"
@@ -174,6 +175,9 @@ func (b *bench) run(w io.Writer) error {
 					return err
 				}
 				cmd := b.command(im, append([]string{"-tsvg", "-o", out}, files...)...)
+				if typ == "dot" {
+					cmd.Env = append(slices.Clip(cmd.Env), "PLANTUML_SECURITY_PROFILE=INTERNET_WITH_DOTSVG")
+				}
 				var stderr bytes.Buffer
 				cmd.Stderr = &stderr
 				d, err := b.timed(cmd)
@@ -257,6 +261,13 @@ func stage(cases []*conformance.Case, typ, casesDir, dir string) (ids, files []s
 	for _, c := range cases {
 		if c.Type != typ {
 			continue
+		}
+		// Measure DOT drawing on cases that request it. Other profiles
+		// exercise the security notice instead.
+		if typ == "dot" {
+			if profile, _ := security.ParseProfile(c.Profile); !profile.AllowDotSVG() {
+				continue
+			}
 		}
 		caseDir := filepath.Join(dir, filepath.FromSlash(c.ID))
 		if err := os.MkdirAll(caseDir, 0o755); err != nil {
