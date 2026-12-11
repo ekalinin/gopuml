@@ -6,4 +6,4 @@
 ## 2. Integration
 
 - [x] 2.1 Compare coverage with the supported-types table in README.md and site/index.html and run `make lint test provenance wasm` (design D2).
-- [ ] 2.2 Open the approved pull request, check its test and conformance jobs, and run `openspec validate expand-playground-examples --strict` (design D2).
+- [x] 2.2 Open the approved pull request, check its test and conformance jobs, and run `openspec validate expand-playground-examples --strict` (design D2).
