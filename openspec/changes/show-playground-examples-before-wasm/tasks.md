@@ -14,4 +14,4 @@
 ## 3. Verify the assembled site
 
 - [x] 3.1 Serve `make site` and test a cold browser visit. View and download all menu entries, then focus and edit the source. Record bytes requested and time to the first example separately from time to the first edited SVG. Compare with the previous site under the same cache and network conditions (design D1, D2, D3).
-- [ ] 3.2 Run `make lint test provenance wasm` and confirm the landing-page scenario mappings still pass. On approval, open the implementation PR, check its test and conformance jobs and run `openspec validate show-playground-examples-before-wasm --strict` (design D1, D2, D3).
+- [x] 3.2 Run `make lint test provenance wasm` and confirm the landing-page scenario mappings still pass. On approval, open the implementation PR, check its test and conformance jobs and run `openspec validate show-playground-examples-before-wasm --strict` (design D1, D2, D3).
