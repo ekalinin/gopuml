@@ -58,6 +58,11 @@ export function createPlayground(load) {
       return module;
     },
 
+    // An edit or a static selection can supersede a render before another starts.
+    invalidate() {
+      ++latest;
+    },
+
     // render renders source as SVG. It resolves to null when a newer render
     // started in the meantime, else to { svg, error, width, height }: svg is
     // a Blob of the SVG (the error image for an error), error is null or
@@ -65,7 +70,15 @@ export function createPlayground(load) {
     async render(source) {
       const n = ++latest;
       const plantuml = await this.activate();
-      const r = await plantuml.render(source, { format: 'svg' });
+      let r;
+      try {
+        r = await plantuml.render(source, { format: 'svg' });
+      } catch (err) {
+        if (n !== latest) {
+          return null;
+        }
+        throw err;
+      }
       if (n !== latest) {
         return null;
       }

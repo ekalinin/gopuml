@@ -3,3 +3,4 @@ dist/
 conformance-report.md
 /plantuml
 .claude/
+/tools/site/testdata/browser/node_modules/

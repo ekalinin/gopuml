@@ -11,9 +11,15 @@ const renderer = await load();
 await mkdir('examples', { recursive: true });
 const catalog = [];
 for (const { name, source } of examples) {
-  const { data, error } = await renderer.render(source, { format: 'svg' });
-  if (error || !data?.length) {
-    throw new Error(`Cannot render ${name}: ${error?.message ?? 'empty SVG'}`);
+  let data;
+  try {
+    const result = await renderer.render(source, { format: 'svg' });
+    if (result.error || !result.data?.length) {
+      throw new Error(result.error?.message ?? 'empty SVG');
+    }
+    data = result.data;
+  } catch (err) {
+    throw new Error(`Cannot render ${name}: ${err.message}`, { cause: err });
   }
   const digest = createHash('sha256').update(data).digest('hex');
   const preview = `examples/${digest}.svg`;

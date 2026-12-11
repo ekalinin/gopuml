@@ -3,4 +3,4 @@ scenarios:
   - "landing-page: Preview"
 package: tools/site
 test: TestLocalBuild
-why: Site assembly tool of this implementation with a local build of the module; serving the preview in a browser is checked by hand.
+why: The assembly test checks the local build. The Chrome tests in tools/site/testdata/browser load the assembled site under the Pages project path.

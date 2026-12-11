@@ -4,4 +4,4 @@ scenarios:
   - "landing-page: Module not available"
 package: cmd/plantuml-wasm
 test: TestPlaygroundLoading
-why: Loading of the playground of the landing page, run in Node.js with fake loaders; the activation when the playground is reached is checked by hand in a browser.
+why: Node.js tests exercise the loader. The Chrome tests in tools/site/testdata/browser check editor focus and requests while browsing examples.

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Provenance: original
 
-// DOM part of the playground of the landing page. It loads the module when
-// the playground is on screen or gets the focus, renders the source 300 ms
-// after the last edit, and shows the SVG in an <img> from a blob: URL, where
-// the scripts and event attributes of an SVG do not run.
+// The menu uses static previews. Live rendering starts on editor focus.
 import { createPlayground, examples, download } from './playground.mjs';
 
 const panel = document.querySelector('#playground .pg');
@@ -19,90 +16,92 @@ const playground = createPlayground(async () => {
   return load();
 });
 
+let edited = false;
+let timer;
+let loadError;
+
 function setStatus(text, error = false) {
   status.textContent = text;
   status.classList.toggle('error', error);
 }
 
-// url is the blob: URL of the shown image.
-let url;
-
-function show(result) {
-  if (!result) {
-    // A newer render is running.
-    return;
+function showImage(url, alt, downloadable) {
+  if (image.src.startsWith('blob:')) {
+    URL.revokeObjectURL(image.src);
   }
-  if (url) {
-    URL.revokeObjectURL(url);
-  }
-  url = result.svg ? URL.createObjectURL(result.svg) : undefined;
-  image.hidden = !url;
   if (url) {
     image.src = url;
-    image.alt = result.error ? `Error image: ${result.error.text}` : 'The rendered diagram';
-  }
-  if (result.error) {
-    setStatus(result.error.text, true);
   } else {
-    setStatus(`Rendered in this page, ${result.width} x ${result.height} pixels.`);
+    image.removeAttribute('src');
   }
-  const file = download(result);
-  save.hidden = !file;
-  if (file) {
+  image.alt = alt;
+  image.hidden = !url;
+  if (downloadable) {
     save.href = url;
-    save.download = file.filename;
+  } else {
+    save.removeAttribute('href');
   }
+  save.hidden = !downloadable;
+}
+
+function showExample() {
+  clearTimeout(timer);
+  playground.invalidate();
+  edited = false;
+  const example = examples[select.selectedIndex];
+  source.value = example.source;
+  showImage(example.preview, example.name, true);
+  setStatus(playground.status === 'loading' ? 'Loading the editor…' : '');
 }
 
 async function render() {
-  if (playground.status !== 'ready') {
-    // While the module loads, the source is rendered once it is loaded.
-    start();
-    return;
-  }
   try {
-    show(await playground.render(source.value));
+    const result = await playground.render(source.value);
+    if (!result) {
+      return;
+    }
+    const url = result.svg && URL.createObjectURL(result.svg);
+    const error = result.error;
+    showImage(url, error ? error.text : 'The rendered diagram', download(result) !== null);
+    setStatus(error ? error.text : `Rendered in this page, ${result.width} x ${result.height} pixels.`, !!error);
   } catch (err) {
     setStatus(`The diagram could not be rendered: ${err.message}`, true);
   }
 }
 
-function start() {
-  if (playground.status !== 'idle') {
+source.addEventListener('focus', async () => {
+  setStatus('Loading the editor…');
+  try {
+    await playground.activate();
+  } catch (err) {
+    loadError = `The editor could not be loaded (${err.message}). Reload the page to try again.`;
+    setStatus(loadError, true);
     return;
   }
-  setStatus('Loading the WebAssembly module...');
-  playground.activate().then(render, (err) => {
-    setStatus(`The playground could not be loaded (${err.message}). Reload the page to try again.`, true);
-  });
-}
+  if (edited) {
+    render();
+  } else {
+    setStatus('');
+  }
+}, { once: true });
 
-for (const [i, e] of examples.entries()) {
-  select.add(new Option(e.name, String(i)));
-}
-source.value = examples[0].source;
-panel.hidden = false;
-document.getElementById('pg-start').hidden = true;
-
-let timer;
 source.addEventListener('input', () => {
   clearTimeout(timer);
-  timer = setTimeout(render, 300);
+  playground.invalidate();
+  edited = true;
+  showImage(null, '', false);
+  if (playground.status === 'ready') {
+    setStatus('Rendering…');
+    timer = setTimeout(render, 300);
+  } else {
+    setStatus(loadError || 'Waiting for the editor to load…', !!loadError);
+  }
 });
-select.addEventListener('change', () => {
-  clearTimeout(timer);
-  source.value = examples[Number(select.value)].source;
-  render();
-});
-source.addEventListener('focus', start);
-select.addEventListener('focus', start);
 
-if ('IntersectionObserver' in window) {
-  const observer = new IntersectionObserver((entries) => {
-    if (entries.some((e) => e.isIntersecting)) {
-      observer.disconnect();
-      start();
-    }
-  });
-  observer.observe(panel);
+for (const [i, example] of examples.entries()) {
+  select.add(new Option(example.name, String(i)));
 }
+select.addEventListener('change', showExample);
+showExample();
+panel.hidden = false;
+document.getElementById('pg-start').hidden = true;

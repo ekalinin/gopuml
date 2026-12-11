@@ -8,4 +8,4 @@ scenarios:
   - "landing-page: Download"
 package: cmd/plantuml-wasm
 test: TestPlayground
-why: Playground logic of the landing page, run in Node.js with the WebAssembly module of this build; the editor, the image and the download link in a browser are checked by hand.
+why: Node.js tests compare the previews with the assembled WebAssembly module. The Chrome tests in tools/site/testdata/browser exercise the editor, image and download link.

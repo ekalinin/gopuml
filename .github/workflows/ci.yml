@@ -36,8 +36,14 @@ jobs:
       - name: Provenance
         run: make provenance
 
-      - name: WASM build
-        run: make wasm
+      - name: Build WASM and assemble the playground
+        run: make site SITE_OUT=dist/gopuml
+
+      - name: Test the playground in Chrome
+        working-directory: tools/site/testdata/browser
+        run: |
+          npm ci --ignore-scripts
+          npm test
 
   conformance:
     runs-on: ubuntu-latest

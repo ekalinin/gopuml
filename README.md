@@ -30,9 +30,10 @@ has every diagram type and how the times are measured.
 | Rendering: chen_eer (31 cases) | 814 ms (26 ms per case) | 91 ms (2.9 ms per case) | 18 ms (0.6 ms per case) |
 
 The [landing page](https://ekalinin.github.io/gopuml/) has a
-[playground](https://ekalinin.github.io/gopuml/#playground) that renders
-every supported diagram type apart from dot diagrams in the browser with the
-WebAssembly module.
+[playground](https://ekalinin.github.io/gopuml/#playground) where you can
+browse examples and download their SVGs. Focusing the source editor loads
+WebAssembly to render your edits in the browser. The examples cover every
+supported diagram type apart from dot diagrams.
 
 ## Supported diagrams and formats
 
