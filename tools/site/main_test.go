@@ -9,6 +9,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,7 +25,9 @@ const page = `<!doctype html><meta name="gopuml-release" content="v0.1.0"><title
 var moduleFiles = map[string]string{
 	"plantuml.wasm": "\x00asm fake module",
 	"wasm_exec.js":  "// wasm_exec",
-	"plantuml.mjs":  "export function load() {}",
+	"plantuml.mjs": `export function load() {
+	  return { render: (source) => ({ data: new TextEncoder().encode('<svg>' + source + '</svg>') }) };
+	}`,
 }
 
 // sources writes a page with a style sheet and an image in a subdirectory
@@ -39,6 +42,7 @@ func sources(t *testing.T) string {
 		"site/style.css":      "body {}",
 		"site/img/hero.svg":   "<svg/>",
 		"site/playground.mjs": "export {}",
+		"site/examples.mjs":   "export const examples = [{name: 'Sequence', source: 'Alice -> Bob'}]",
 		"LICENSE":             "license",
 		"NOTICE":              "notice",
 	} {
@@ -84,6 +88,37 @@ func checkSite(t *testing.T, src, out string) {
 		if err != nil || string(got) != want {
 			t.Errorf("wasm/%s: %q, %v; want %q", name, got, err, want)
 		}
+	}
+	wantSVG := "<svg>Alice -> Bob</svg>"
+	preview := fmt.Sprintf("examples/%x.svg", sha256.Sum256([]byte(wantSVG)))
+	got, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(preview)))
+	if err != nil || string(got) != wantSVG {
+		t.Errorf("preview: %q, %v; want %q", got, err, wantSVG)
+	}
+	catalog, err := os.ReadFile(filepath.Join(out, "examples.mjs"))
+	if err != nil || !strings.Contains(string(catalog), preview) {
+		t.Errorf("assembled catalog missing %q: %s, %v", preview, catalog, err)
+	}
+}
+
+func TestPreviewError(t *testing.T) {
+	src := sources(t)
+	build := t.TempDir()
+	for name, data := range moduleFiles {
+		writeFile(t, filepath.Join(build, name), data)
+	}
+	writeFile(t, filepath.Join(build, "plantuml.mjs"), `export function load() {
+	  return { render: () => ({ error: { message: 'bad example' } }) };
+	}`)
+	output := githubOutput(t)
+	out := filepath.Join(t.TempDir(), "site")
+	err := run([]string{"-src", src, "-root", filepath.Dir(src), "-out", out, "-wasm", build}, new(bytes.Buffer))
+	if err == nil || !strings.Contains(err.Error(), "Sequence: bad example") {
+		t.Fatalf("preview failure: %v", err)
+	}
+	noOutput(t, out)
+	if got := output(); got != "" {
+		t.Errorf("GITHUB_OUTPUT = %q after failed preview generation", got)
 	}
 }
 

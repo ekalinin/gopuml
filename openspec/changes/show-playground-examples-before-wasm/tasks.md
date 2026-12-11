@@ -2,8 +2,8 @@
 
 ## 1. Assemble previews
 
-- [ ] 1.1 Render the example catalog with the assembled module in both the local and release paths of `tools/site`. Extend the site tests to check successful generation, a failed example, checksum mismatch and the unpublished-release skip (design D1).
-- [ ] 1.2 Compare every generated SVG byte-for-byte with a fresh render of its exact catalog source by the assembled module. Include embedded source metadata and verify asset URLs work when the site is served under `/gopuml/` (design D1).
+- [x] 1.1 Render the example catalog with the assembled module in both the local and release paths of `tools/site`. Extend the site tests to check successful generation, a failed example, checksum mismatch and the unpublished-release skip (design D1).
+- [x] 1.2 Compare every generated SVG byte-for-byte with a fresh render of its exact catalog source by the assembled module. Include embedded source metadata and verify asset URLs work when the site is served under `/gopuml/` (design D1).
 
 ## 2. Browse examples and edit source
 
