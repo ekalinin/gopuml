@@ -91,6 +91,19 @@ The page SHALL provide a playground: an editor whose source is rendered as SVG i
 - **WHEN** a visitor downloads the result after a successful rendering
 - **THEN** the browser saves the rendered SVG document
 
+### Requirement: Examples for browser-renderable diagram types
+
+The playground SHALL offer at least one selectable example of each diagram type
+that the release named on the page can draw as SVG in the browser. Each example
+SHALL draw the advertised diagram under the browser's security profile.
+
+#### Scenario: Choose an example by diagram type
+
+- **WHEN** a visitor opens the example menu
+- **THEN** it offers sequence, class, object, use case, component, deployment, ArchiMate, state, activity (both syntaxes), packet, Gantt, mind map, WBS, timing, Salt, Chen EER, JSON, YAML and HCL examples
+- **AND** selecting any of them fills the editor with its source and renders the corresponding diagram as a downloadable SVG
+- **AND** the menu omits DOT while the browser profile shows a suppressed-feature notice for `@startdot`
+
 ### Requirement: Loading of the module
 
 The page SHALL NOT download the WebAssembly module until the playground becomes visible or the visitor interacts with it. While the module loads, the playground SHALL show that it is loading. When the module cannot be loaded, the playground SHALL show an error, and the rest of the page SHALL stay usable.
