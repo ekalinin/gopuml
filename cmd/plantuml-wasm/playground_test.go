@@ -62,10 +62,17 @@ func TestPlayground(t *testing.T) {
 	// Spec scenarios "Sequence diagram", "Syntax error", "Graph-based
 	// diagram", "Example diagram", "Choose an example by diagram type"
 	// and "Download" of landing-page, with the
-	// module of this build. The DOM part is checked by hand in a browser.
-	dir := build(t)
-	script := `import { load } from './plantuml.mjs';
-import { createPlayground, examples, download } from 'PLAYGROUND';
+	// module of this build. The browser tests in tools/site/testdata/browser exercise the page.
+	dir := filepath.Join(t.TempDir(), "gopuml")
+	assemble := exec.CommandContext(t.Context(), "go", "run", "../../tools/site", "-src", "../../site", "-root", "../..", "-wasm", build(t), "-out", dir)
+	if output, err := assemble.CombinedOutput(); err != nil {
+		t.Fatalf("assemble playground: %v\n%s", err, output)
+	}
+	script := `import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { load } from './wasm/plantuml.mjs';
+import { createPlayground, examples, download } from './playground.mjs';
+import { examples as sources } from 'PLAYGROUND';
 const pg = createPlayground(load);
 const show = async (r) => {
   const svg = r.svg ? await r.svg.text() : '';
@@ -77,8 +84,12 @@ const show = async (r) => {
   };
 };
 const out = { examples: {} };
-for (const e of examples) {
-  out.examples[e.name] = await show(await pg.render(e.source));
+assert.deepEqual(examples.map(({name, source}) => ({name, source})), sources);
+for (const { name, source, preview } of examples) {
+  const result = await pg.render(source);
+  const bytes = await readFile(new URL(preview, import.meta.url));
+  assert.deepEqual(bytes, Buffer.from(await result.svg.arrayBuffer()), name);
+  out.examples[name] = await show(result);
 }
 const sequence = await pg.render('@startuml\nAlice -> Bob : hello\n@enduml\n');
 out.sequence = await show(sequence);

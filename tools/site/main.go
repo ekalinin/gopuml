@@ -10,7 +10,8 @@
 // build (-wasm, the output of make wasm) or from the WASM archive of that
 // release (-download, the base URL of the release downloads), checked
 // against the checksums file of the release. The LICENSE and NOTICE of the
-// repository (-root) go next to the module. When the release is not
+// repository (-root) go next to the module. Node.js renders the example
+// previews with that module before the site is published. When the release is not
 // published yet (its checksums file answers 404), it prints a notice, writes
 // nothing and succeeds. Nothing is written when a check fails.
 //
@@ -25,6 +26,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -35,6 +37,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -50,6 +53,9 @@ var wasmFiles = []string{"plantuml.wasm", "wasm_exec.js", "plantuml.mjs"}
 var licenseFiles = []string{"LICENSE", "NOTICE"}
 
 var releaseMeta = regexp.MustCompile(`<meta name="gopuml-release" content="(v\d+\.\d+\.\d+)">`)
+
+//go:embed previews.mjs
+var previewScript string
 
 func main() {
 	log.SetFlags(0)
@@ -245,6 +251,12 @@ func write(src, out string, module map[string][]byte) error {
 		if err := os.WriteFile(filepath.Join(out, "wasm", name), data, 0o644); err != nil {
 			return err
 		}
+	}
+	cmd := exec.Command("node", "--input-type=module", "-")
+	cmd.Dir = out
+	cmd.Stdin = strings.NewReader(previewScript)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("generate playground previews: %w\n%s", err, output)
 	}
 	return nil
 }
