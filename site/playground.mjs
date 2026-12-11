@@ -72,6 +72,215 @@ stop
 @enduml
 `,
   },
+  {
+    name: 'Activity diagram (legacy syntax)',
+    source: `@startuml
+(*) --> "Scan the parcel"
+"Scan the parcel" --> "Print the label"
+"Print the label" --> (*)
+@enduml
+`,
+  },
+  {
+    name: 'Class diagram',
+    source: `@startuml
+class Order {
+  number : String
+}
+class LineItem {
+  quantity : Integer
+}
+Order "1" *-- "1..*" LineItem : contains
+@enduml
+`,
+  },
+  {
+    name: 'Object diagram',
+    source: `@startuml
+object order42
+order42 : number = 42
+object coffee
+coffee : quantity = 2
+order42 --> coffee : contains
+@enduml
+`,
+  },
+  {
+    name: 'Use case diagram',
+    source: `@startuml
+left to right direction
+actor Reader
+usecase "Find a book" as Search
+usecase "Borrow a book" as Borrow
+Reader --> Search
+Reader --> Borrow
+@enduml
+`,
+  },
+  {
+    name: 'Component diagram',
+    source: `@startuml
+[Storefront] --> [Catalog] : search
+[Storefront] --> [Checkout] : buy
+[Checkout] --> [Payments] : charge
+@enduml
+`,
+  },
+  {
+    name: 'Deployment diagram',
+    source: `@startuml
+node "Application server" {
+  component "Orders API" as api
+}
+database "Order history" as db
+api --> db : SQL
+@enduml
+`,
+  },
+  {
+    name: 'ArchiMate diagram',
+    source: `@startuml
+archimate #Business "Customer" <<business-actor>> as customer
+archimate #Application "Online store" <<application-component>> as store
+customer --> store : uses
+@enduml
+`,
+  },
+  {
+    name: 'State diagram',
+    source: `@startuml
+[*] --> Draft
+Draft --> Review : submit
+Review --> Draft : request changes
+Review --> Published : approve
+Published --> [*]
+@enduml
+`,
+  },
+  {
+    name: 'Packet diagram',
+    source: `@startpacketdiag
+packetdiag {
+  0-3: Version
+  4-7: Flags
+  8-15: Message type
+  16-31: Payload length
+}
+@endpacketdiag
+`,
+  },
+  {
+    name: 'Gantt chart',
+    source: `@startgantt
+Project starts 2026-09-07
+[Build prototype] lasts 3 days
+[Test prototype] lasts 2 days
+[Test prototype] starts at [Build prototype]'s end
+@endgantt
+`,
+  },
+  {
+    name: 'Mind map',
+    source: `@startmindmap
+* Community garden
+** Plants
+*** Herbs
+*** Vegetables
+** Supplies
+*** Seeds
+*** Tools
+@endmindmap
+`,
+  },
+  {
+    name: 'Work breakdown structure (WBS)',
+    source: `@startwbs
+* Book launch
+** Manuscript
+*** Editing
+*** Proofreading
+** Printing
+*** Cover
+*** Binding
+@endwbs
+`,
+  },
+  {
+    name: 'Timing diagram',
+    source: `@startuml
+clock clk with period 10
+concise "Sensor" as S
+@0
+S is Idle
+@clk*2
+S is Sampling
+@clk*4
+S is Idle
+@enduml
+`,
+  },
+  {
+    name: 'Salt wireframe',
+    source: `@startsalt
+{
+  Search catalog | "garden tools"
+  [X] In stock only
+  [Search]
+}
+@endsalt
+`,
+  },
+  {
+    name: 'Entity-relationship diagram (Chen)',
+    source: `@startchen
+entity AUTHOR {
+  Name
+}
+entity BOOK {
+  ISBN <<key>>
+  Title
+}
+relationship WROTE {
+}
+WROTE -N- AUTHOR
+WROTE -N- BOOK
+@endchen
+`,
+  },
+  {
+    name: 'JSON diagram',
+    source: `@startjson
+{
+  "name": "City Library",
+  "hours": { "open": "09:00", "close": "18:00" },
+  "sections": ["Fiction", "History"]
+}
+@endjson
+`,
+  },
+  {
+    name: 'YAML diagram',
+    source: `@startyaml
+catalog:
+  branch: Riverside
+  formats:
+    - Paperback
+    - Audiobook
+@endyaml
+`,
+  },
+  {
+    name: 'HCL diagram',
+    source: `@starthcl
+resource "aws_instance" "catalog" {
+  instance_type = "t3.micro"
+  tags = {
+    Name = "catalog"
+  }
+}
+@endhcl
+`,
+  },
 ];
 
 // describe returns the text of a render error: its message, with its line

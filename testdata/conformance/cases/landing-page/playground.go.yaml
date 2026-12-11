@@ -4,6 +4,7 @@ scenarios:
   - "landing-page: Syntax error"
   - "landing-page: Graph-based diagram"
   - "landing-page: Example diagram"
+  - "landing-page: Choose an example by diagram type"
   - "landing-page: Download"
 package: cmd/plantuml-wasm
 test: TestPlayground
