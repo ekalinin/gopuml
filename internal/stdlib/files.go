@@ -9,16 +9,7 @@
 // home.spm lists the library names. tools/stdlib imports the files.
 package stdlib
 
-import (
-	"embed"
-	"slices"
-)
-
-// The library files, unchanged from upstream's stdlib/ folder, except
-// home.spm, which lists the bundled libraries only.
-//
-//go:embed home.spm */*.spm
-var files embed.FS
+import "slices"
 
 // Exclusion is a library of upstream's stdlib/ folder that is not bundled.
 type Exclusion struct {
