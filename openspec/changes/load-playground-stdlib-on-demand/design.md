@@ -60,3 +60,26 @@ Alternative: adding the playground binary and its assets to the existing standal
 ## Migration
 
 Ship the reader, build and Pages selection together. While the site names v0.5.0, it can still assemble from that release's standalone archive. The optimization becomes public when the site names a release that contains the new archive and Pages deploys successfully. A rollback can redeploy the previous site with its original verified release assets.
+
+## Implementation measurements
+
+The local GoReleaser snapshot used Go 1.26.0 for both builds. The Pages
+assembler verified each archive and generated its previews. Chrome opened
+each site under `/gopuml/` in a fresh context with caching disabled, a
+40 Mbit/s download and 40 ms latency. The server sent gzip for
+the module and scripts and the original compressed bytes for library channels.
+Times are medians of three visits per flow, from focusing or editing the source
+until the matching SVG was available to download. Bytes are encoded renderer
+and library response bodies for that step.
+
+| Editor action | Standalone | Playground | Bytes transferred, standalone / playground |
+| --- | ---: | ---: | ---: |
+| First edit, plain sequence | 4.364 s | 2.719 s | 20,486,157 / 11,784,510 |
+| First sprite include after the plain edit | 0.441 s | 0.753 s | 0 / 1,235,557 |
+| Edit using the same sprite again | 0.327 s | 0.330 s | 0 / 0 |
+| First edit, pasting the sprite include | 4.471 s | 3.152 s | 20,486,157 / 13,020,067 |
+
+The first sprite include fetched only `tupadr3/puml.spm` (236,337 bytes) and
+`tupadr3/sprite.spm` (999,220 bytes). The cached edit fetched neither.
+All 22 static previews and live results matched the standalone SVGs byte for
+byte. The packaged inventory matched all 50 shipped data channels.
