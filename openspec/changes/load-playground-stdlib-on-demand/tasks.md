@@ -20,4 +20,4 @@
 
 ## 4. Verify the implementation
 
-- [ ] 4.1 Run `make lint test provenance wasm`, the assembled-site Chrome suite and the OpenSpec scenario coverage check. On approval, open the implementation PR, confirm the test and conformance jobs pass and run `openspec validate load-playground-stdlib-on-demand --strict` (design D1, D2, D3, D4).
+- [x] 4.1 Run `make lint test provenance wasm`, the assembled-site Chrome suite and the OpenSpec scenario coverage check. On approval, open the implementation PR, confirm the test and conformance jobs pass and run `openspec validate load-playground-stdlib-on-demand --strict` (design D1, D2, D3, D4).
