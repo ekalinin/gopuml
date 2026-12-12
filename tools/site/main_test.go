@@ -10,10 +10,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -346,4 +350,81 @@ func TestLicenseFiles(t *testing.T) {
 		t.Error("no error without NOTICE")
 	}
 	noOutput(t, out)
+}
+
+func TestPlaygroundRelease(t *testing.T) {
+	const name = "gopuml_0.1.0_playground.tar.gz"
+	const channel = "stdlib/tupadr3/sprite.spm"
+	for _, tt := range []struct{ name, wantErr string }{
+		{"complete", ""}, {"missing archive", "status 404"}, {"wrong checksum", "SHA-256"},
+		{"missing channel", channel}, {"missing notice", "NOTICE"}, {"invalid path", "invalid"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			files := maps.Clone(moduleFiles)
+			files["stdlib.json"] = `["tupadr3/sprite.spm"]`
+			files["runtime.mjs"] = "// runtime"
+			files[channel] = "sprite bytes"
+			files["LICENSE"], files["NOTICE"] = "release license", "release notice"
+			switch tt.name {
+			case "missing channel":
+				delete(files, channel)
+			case "missing notice":
+				delete(files, "NOTICE")
+			case "invalid path":
+				files["stdlib.json"] = `["../sprite.spm"]`
+			}
+			// Keep a working standalone archive available in all cases.
+			release := published(t, moduleFiles, "")
+			data := archive(t, files)
+			release[name] = data
+			sum := sha256.Sum256(data)
+			if tt.name == "wrong checksum" {
+				sum[0]++
+			}
+			if tt.name == "missing archive" {
+				delete(release, name)
+			}
+			release["checksums.txt"] = fmt.Appendf(release["checksums.txt"], "%x  %s\n", sum, name)
+			src := sources(t)
+			out := filepath.Join(t.TempDir(), "gopuml")
+			output := githubOutput(t)
+			err := run([]string{"-src", src, "-root", filepath.Dir(src), "-out", out, "-download", releaseServer(t, release)}, io.Discard)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("want %q, got %v", tt.wantErr, err)
+				}
+				noOutput(t, out)
+				if output() != "" {
+					t.Fatal("failed archive enabled deployment")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if output() != "deploy=true\n" {
+				t.Fatal("complete build did not enable deployment")
+			}
+			entry, err := os.ReadFile(filepath.Join(out, "wasm", "plantuml.mjs"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			bundle := regexp.MustCompile(`'\./([0-9a-f]{64})/plantuml\.mjs'`).FindSubmatch(entry)
+			if bundle == nil {
+				t.Fatalf("invalid entry point: %s", entry)
+			}
+			for name, want := range files {
+				dir := filepath.Join(out, "wasm")
+				if slices.Contains(licenseFiles, name) {
+					want = strings.ToLower(name)
+				} else {
+					dir = filepath.Join(dir, string(bundle[1]))
+				}
+				data, err := os.ReadFile(filepath.Join(dir, name))
+				if err != nil || string(data) != want {
+					t.Errorf("%s: %q, %v", name, data, err)
+				}
+			}
+		})
+	}
 }

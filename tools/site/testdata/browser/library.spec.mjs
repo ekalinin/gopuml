@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+// Provenance: original
+
+import { readFile, readdir } from 'node:fs/promises';
+import { test, expect } from '@playwright/test';
+import { examples } from '../../../../dist/gopuml/examples.mjs';
+import { load } from '../../../../dist/wasm/plantuml.mjs';
+
+const sequence = text => `@startuml\nAlice -> Bob : ${text}\n@enduml`;
+const sprite = text => `@startuml\n!include <tupadr3/font-awesome/server>\nAlice -> Bob : <$server> ${text}\n@enduml`;
+const channels = ['tupadr3/puml.spm', 'tupadr3/sprite.spm'];
+const expectedSVG = async (source, options = {}) => {
+  const result = await (await load()).render(source, options);
+  expect(result.error).toBeNull();
+  return Buffer.from(result.data);
+};
+
+function libraryRequests(page) {
+  const requests = [];
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname;
+    if (path.includes('/stdlib/')) requests.push(path.split('/stdlib/')[1]);
+  });
+  return requests;
+}
+
+async function checkDownload(page, source) {
+  const save = page.locator('#pg-download');
+  await expect(save).toHaveAttribute('href', /^blob:/, { timeout: 15_000 });
+  const downloading = page.waitForEvent('download');
+  await save.click();
+  const download = await downloading;
+  expect(await readFile(await download.path())).toEqual(await expectedSVG(source));
+}
+
+test('the inventory contains exactly the redistributable data files', async () => {
+  const root = new URL('../../../../internal/stdlib/', import.meta.url);
+  const bundled = [];
+  for (const entry of await readdir(root, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    for (const file of await readdir(new URL(entry.name + '/', root))) {
+      if (file.endsWith('.spm') && file !== 'info.spm') bundled.push(entry.name + '/' + file);
+    }
+  }
+  const built = new URL('../../../../dist/playground/', import.meta.url);
+  expect(JSON.parse(await readFile(new URL('stdlib.json', built)))).toEqual(bundled.sort());
+  for (const name of bundled) {
+    expect(Buffer.compare(await readFile(new URL('stdlib/' + name, built)), await readFile(new URL(name, root)))).toBe(0);
+  }
+});
+
+test('all static and live examples match standalone SVGs', async ({ page }) => {
+  await page.goto('./');
+  for (const { name, source, preview } of examples) {
+    const expected = await expectedSVG(source);
+    const staticSVG = await readFile(new URL('../../../../dist/gopuml/' + preview, import.meta.url));
+    expect(Buffer.compare(staticSVG, expected), name).toBe(0);
+    const same = await page.evaluate(async ({ source, preview }) => {
+      const renderer = await (await import('./wasm/plantuml.mjs')).load();
+      const { data, error } = await renderer.render(source);
+      const saved = new Uint8Array(await (await fetch(preview)).arrayBuffer());
+      return !error && data.length === saved.length && data.every((v, i) => v === saved[i]);
+    }, { source, preview });
+    expect(same, name).toBe(true);
+  }
+});
+
+for (const warm of [true, false]) {
+  test(`a sprite include in a ${warm ? 'warm' : 'cold'} editor loads two channels once`, async ({ page }) => {
+    const requests = libraryRequests(page);
+    await page.goto('./#playground');
+    const editor = page.locator('#pg-source');
+    if (warm) {
+      await editor.fill(sequence('plain'));
+      await checkDownload(page, sequence('plain'));
+      expect(requests).toEqual([]);
+    }
+    for (const word of ['hi', 'goodbye']) {
+      await editor.fill(sprite(word));
+      await checkDownload(page, sprite(word));
+      expect(requests).toEqual(channels);
+    }
+  });
+}
+
+for (const channel of channels) {
+  test(`a 503 for ${channel} clears the output and the next edit recovers`, async ({ page }) => {
+    const requests = libraryRequests(page);
+    await page.route('**/stdlib/' + channel, route => route.fulfill({ status: 503 }), { times: 1 });
+    await page.goto('./#playground');
+    const editor = page.locator('#pg-source');
+    await editor.fill(sprite('hi'));
+    await expect(page.locator('#pg-status')).toContainText('HTTP 503', { timeout: 15_000 });
+    await expect(editor).toHaveValue(sprite('hi'));
+    await expect(page.locator('#pg-image')).toBeHidden();
+    expect(await page.locator('#pg-download').getAttribute('href')).toBeNull();
+    await editor.fill(sprite('retry'));
+    await checkDownload(page, sprite('retry'));
+    const recovered = [...requests];
+    expect(recovered.filter(name => name === channel)).toHaveLength(2);
+    await editor.fill(sprite('goodbye'));
+    await checkDownload(page, sprite('goodbye'));
+    expect(requests).toEqual(recovered);
+  });
+}
+
+for (const outcome of ['latest edit', 'select before success', 'select before failure']) {
+  test(`delayed library read: ${outcome}`, async ({ page }) => {
+    let release;
+    const held = new Promise(resolve => { release = resolve; });
+    const fetching = page.waitForRequest('**/stdlib/tupadr3/sprite.spm');
+    await page.route('**/stdlib/tupadr3/sprite.spm', async route => {
+      await held;
+      if (outcome.endsWith('failure')) await route.fulfill({ status: 503 });
+      else await route.continue();
+    });
+    await page.goto('./#playground');
+    const editor = page.locator('#pg-source');
+    // Record entry into Go, including the completion of the superseded first render.
+    await editor.focus();
+    await expect(page.locator('#pg-status')).toHaveText('', { timeout: 15_000 });
+    await page.evaluate(() => {
+      const render = window.plantuml.render;
+      window.renderedSources = [];
+      window.plantuml.render = async (...args) => {
+        window.renderedSources.push(args[0]);
+        try { return await render(...args); } finally { window.renderFinished = true; }
+      };
+    });
+    await editor.fill(sprite('first'));
+    await fetching;
+    for (const word of ['intermediate', 'latest']) {
+      await editor.fill(sprite(word));
+      // Wait past the editor debounce while the first render is still running.
+      await page.waitForTimeout(350);
+    }
+    const download = page.locator('#pg-download');
+    if (outcome === 'latest edit') {
+      release();
+      await checkDownload(page, sprite('latest'));
+      expect(await page.evaluate(() => window.renderedSources)).toEqual([sprite('first'), sprite('latest')]);
+    } else {
+      const gantt = examples.find(e => e.name === 'Gantt chart');
+      await page.locator('#pg-example').selectOption({ label: gantt.name });
+      const checkSelection = async () => {
+        await expect(download).toHaveAttribute('href', gantt.preview);
+        await expect(page.locator('#pg-image')).toHaveAttribute('src', gantt.preview);
+        await expect(page.locator('#pg-status')).toHaveText('');
+        await expect(editor).toHaveValue(gantt.source);
+      };
+      await checkSelection();
+      release();
+      await page.waitForFunction(() => window.renderFinished);
+      await checkSelection();
+      expect(await page.evaluate(() => window.renderedSources)).toEqual([sprite('first')]);
+    }
+  });
+}
+
+test('nested host includes and C4 use the same reader, unknown includes never fetch', async ({ page }) => {
+  await page.goto('./');
+  await page.evaluate(async () => { window.renderer = await (await import('./wasm/plantuml.mjs')).load(); });
+  for (const [source, options] of [
+    ['@startuml\n!include <C4/C4_Container>\nContainer(api, "API", "Go")\n@enduml', {}],
+    ['@startuml\n!include local.iuml\nAlice -> Bob : <$server> hi\n@enduml', { files: { 'local.iuml': '!include <tupadr3/font-awesome/server>' } }],
+  ]) {
+    const result = await page.evaluate(async ([s, o]) => {
+      const { data, error } = await window.renderer.render(s, o);
+      if (error) throw new Error(error.message);
+      return Array.from(data);
+    }, [source, options]);
+    expect(Buffer.from(result)).toEqual(await expectedSVG(source, options));
+  }
+  const requests = [];
+  page.on('request', r => requests.push(r.url()));
+  for (const file of ['local.iuml', '<adaml/missing>', 'https://example.invalid/file']) {
+    const err = await page.evaluate(async f => (await window.renderer.render('@startuml\n!include ' + f + '\nAlice -> Bob\n@enduml')).error, file);
+    expect(err).toBeTruthy();
+  }
+  expect(requests).toEqual([]);
+});
+
+test('standalone includes work offline after loading', async ({ page, context }) => {
+  await page.goto('./');
+  // The local CI server also serves dist/wasm, the standalone build.
+  await page.evaluate(async () => { window.renderer = await (await import('/wasm/plantuml.mjs')).load(); });
+  await context.setOffline(true);
+  const result = await page.evaluate(async source => {
+    const { data, error } = await window.renderer.render(source);
+    if (error) throw new Error(error.message);
+    return Array.from(data);
+  }, sprite('offline'));
+  expect(Buffer.from(result)).toEqual(await expectedSVG(sprite('offline')));
+});

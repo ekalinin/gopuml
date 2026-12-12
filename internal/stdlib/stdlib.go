@@ -73,18 +73,6 @@ type Library struct {
 	images     lazy[[]*Image]
 }
 
-// lazy is a value decoded once.
-type lazy[T any] struct {
-	once sync.Once
-	v    T
-	err  error
-}
-
-func (l *lazy[T]) get(load func() (T, error)) (T, error) {
-	l.once.Do(func() { l.v, l.err = load() })
-	return l.v, l.err
-}
-
 // Sprite is a monochrome sprite of the sprite channel: 16 gray levels, two
 // pixels per byte (the high nibble first), (Height+1)/2 rows of Width bytes
 // (upstream's StdlibSprite data).

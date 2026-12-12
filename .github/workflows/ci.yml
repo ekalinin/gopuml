@@ -37,7 +37,7 @@ jobs:
         run: make provenance
 
       - name: Build WASM and assemble the playground
-        run: make site SITE_OUT=dist/gopuml
+        run: make wasm site SITE_OUT=dist/gopuml
 
       - name: Test the playground in Chrome
         working-directory: tools/site/testdata/browser

@@ -1,7 +1,8 @@
 GO ?= go
 WASM_OUT ?= dist/wasm
+PLAYGROUND_OUT ?= dist/playground
 
-.PHONY: build test lint provenance stdlib wasm site bench bench-compare reference reference-check conformance
+.PHONY: build test lint provenance stdlib wasm playground-wasm site bench bench-compare reference reference-check conformance
 
 build:
 	$(GO) build ./...
@@ -28,12 +29,18 @@ wasm:
 	cp "$$($(GO) env GOROOT)/lib/wasm/wasm_exec.js" cmd/plantuml-wasm/plantuml.mjs $(WASM_OUT)/
 	@echo "plantuml.wasm size: $$(wc -c < $(WASM_OUT)/plantuml.wasm | tr -d ' ') bytes"
 
+playground-wasm:
+	mkdir -p $(PLAYGROUND_OUT)
+	GOOS=js GOARCH=wasm $(GO) build -tags playground -trimpath -o $(PLAYGROUND_OUT)/plantuml.wasm ./cmd/plantuml-wasm
+	cp "$$($(GO) env GOROOT)/lib/wasm/wasm_exec.js" $(PLAYGROUND_OUT)/
+	node tools/site/stage-playground.mjs $(PLAYGROUND_OUT)
+
 # Assembles the landing page (site/) with the local WebAssembly build, for a
 # preview: python3 -m http.server -d dist/site
 SITE_OUT ?= dist/site
 
-site: wasm
-	$(GO) run ./tools/site -out $(SITE_OUT) -wasm $(WASM_OUT)
+site: playground-wasm
+	$(GO) run ./tools/site -out $(SITE_OUT) -playground $(PLAYGROUND_OUT)
 
 # Compares this implementation, with a dot and with gogv, with the upstream
 # jar (tools/bench), e.g. make bench BENCH_FLAGS="-start-runs 3 -render-runs 1".

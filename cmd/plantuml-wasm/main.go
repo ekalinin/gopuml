@@ -17,9 +17,11 @@ import (
 	"github.com/ekalinin/gopuml"
 )
 
+var api = map[string]any{}
+
 func main() {
-	render := js.FuncOf(render)
-	js.Global().Set("plantuml", js.ValueOf(map[string]any{"render": render}))
+	api["render"] = js.FuncOf(render)
+	js.Global().Set("plantuml", js.ValueOf(api))
 	select {}
 }
 

@@ -32,5 +32,5 @@ async function start(wasmURL) {
   }
   go.run(instance);
   const api = globalThis.plantuml;
-  return { render: (source, options = {}) => api.render(source, options) };
+  return { ...api, render: (source, options = {}) => api.render(source, options) };
 }
