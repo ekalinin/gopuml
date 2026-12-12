@@ -16,7 +16,7 @@ import (
 
 // The playground resolves names and aliases offline before requesting data.
 //
-////go:embed home.spm */info.spm
+//go:embed home.spm */info.spm
 var index embed.FS
 
 var errChannelFetch = errors.New("library download failed")
