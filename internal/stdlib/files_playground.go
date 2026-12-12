@@ -14,10 +14,9 @@ import (
 	"syscall/js"
 )
 
-// The library files, unchanged from upstream's stdlib/ folder, except
-// home.spm, which lists the bundled libraries only.
+// The playground resolves names and aliases offline before requesting data.
 //
-//go:embed home.spm */info.spm
+////go:embed home.spm */info.spm
 var index embed.FS
 
 var errChannelFetch = errors.New("library download failed")

@@ -220,7 +220,15 @@ const result = await plantuml.render('@startuml\nAlice -> Bob\n@enduml', { forma
 // result.data is a Uint8Array; result.error is null or { kind, message, line }.
 ```
 
-The module runs in the `SANDBOX` security profile: includes come only from
+The standalone WASM archive includes the standard library and works offline
+after the module loads. The separate `gopuml_<version>_playground.tar.gz`
+archive builds the same renderer with external standard-library data. Its
+loader reads the required source, sprite or other channel on first use, from
+the same site in a browser or from local files in Node.js. Keep the archive
+layout intact. `make site` uses this build for the editor and its previews.
+Releases through v0.5.0 provide the standalone archive only.
+
+The module runs in the `SANDBOX` security profile. User-supplied includes come from
 the `files` option. Class, description, state, legacy activity, Chen EER, JSON,
 YAML and HCL diagrams are laid out by gogv, as in the native build.
 

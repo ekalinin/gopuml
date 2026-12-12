@@ -11,6 +11,7 @@ before:
     # wasm_exec.js must come from the Go root that builds plantuml.wasm.
     - mkdir -p .cache/release
     - sh -c 'cp "$(go env GOROOT)/lib/wasm/wasm_exec.js" .cache/release/wasm_exec.js'
+    - node tools/site/stage-playground.mjs .cache/release/playground
 
 builds:
   - id: cli
@@ -46,6 +47,23 @@ builds:
     goarch:
       - wasm
 
+  - id: playground
+    main: ./cmd/plantuml-wasm
+    # GoReleaser adds the .wasm extension: plantuml.wasm.
+    binary: plantuml
+    env:
+      - CGO_ENABLED=0
+    tags:
+      - playground
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+    goos:
+      - js
+    goarch:
+      - wasm
+
 archives:
   - id: cli
     ids:
@@ -61,6 +79,19 @@ archives:
       - LICENSE
       - NOTICE
       - README.md
+  - id: playground
+    ids:
+      - playground
+    name_template: "gopuml_{{ .Version }}_playground"
+    formats:
+      - tar.gz
+    files:
+      - src: .cache/release/wasm_exec.js
+        strip_parent: true
+      - src: .cache/release/playground
+        dst: .
+      - LICENSE
+      - NOTICE
   - id: wasm
     ids:
       - wasm

@@ -19,6 +19,8 @@ const playground = createPlayground(async () => {
 let edited = false;
 let timer;
 let loadError;
+let rendering = false;
+let pending = false;
 
 function setStatus(text, error = false) {
   status.textContent = text;
@@ -46,6 +48,7 @@ function showImage(url, alt, downloadable) {
 
 function showExample() {
   clearTimeout(timer);
+  pending = false;
   playground.invalidate();
   edited = false;
   const example = examples[select.selectedIndex];
@@ -55,6 +58,11 @@ function showExample() {
 }
 
 async function render() {
+  if (rendering) {
+    pending = true;
+    return;
+  }
+  rendering = true;
   try {
     const result = await playground.render(source.value);
     if (!result) {
@@ -66,6 +74,12 @@ async function render() {
     setStatus(error ? error.text : `Rendered in this page, ${result.width} x ${result.height} pixels.`, !!error);
   } catch (err) {
     setStatus(`The diagram could not be rendered: ${err.message}`, true);
+  } finally {
+    rendering = false;
+    if (pending) {
+      pending = false;
+      render();
+    }
   }
 }
 
@@ -87,6 +101,7 @@ source.addEventListener('focus', async () => {
 
 source.addEventListener('input', () => {
   clearTimeout(timer);
+  pending = false;
   playground.invalidate();
   edited = true;
   showImage(null, '', false);

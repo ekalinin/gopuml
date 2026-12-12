@@ -7,9 +7,9 @@
 //
 // It copies the page (-src, site/ by default) and reads the release it names
 // from its gopuml-release meta tag. The module comes either from a local
-// build (-wasm, the output of make wasm) or from the WASM archive of that
-// release (-download, the base URL of the release downloads), checked
-// against the checksums file of the release. The LICENSE and NOTICE of the
+// build (-wasm for standalone or -playground for the slim build) or from that
+// release’s playground archive or its standalone archive for older releases
+// (-download), verified against the release checksums. The LICENSE and NOTICE of the
 // repository (-root) go next to the module. Node.js renders the example
 // previews with that module before the site is published. When the release is not
 // published yet (its checksums file answers 404), it prints a notice, writes
@@ -18,7 +18,7 @@
 // When GITHUB_OUTPUT is set, it appends deploy=true, or deploy=false when it
 // wrote nothing, to the file it names.
 //
-// Usage: go run ./tools/site -out dir (-wasm dir | -download url) [-src dir] [-root dir]
+// Usage: go run ./tools/site -out dir (-wasm dir | -playground dir | -download url) [-src dir] [-root dir]
 package main
 
 import (
@@ -28,6 +28,7 @@ import (
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -70,12 +71,14 @@ func run(args []string, stdout io.Writer) error {
 	root := fl.String("root", ".", "repository root, whose LICENSE and NOTICE go next to the module")
 	out := fl.String("out", "", "output directory, replaced by the site")
 	local := fl.String("wasm", "", "directory of a local build of the module")
+	playground := fl.String("playground", "", "directory of a local playground build")
 	download := fl.String("download", "", "base URL of the release downloads")
 	if err := fl.Parse(args); err != nil {
 		return err
 	}
-	if *out == "" || (*local == "") == (*download == "") {
-		return errors.New("usage: site -out dir (-wasm dir | -download url) [-src dir] [-root dir]")
+	modes := slices.DeleteFunc([]string{*local, *playground, *download}, func(v string) bool { return v == "" })
+	if *out == "" || len(modes) != 1 {
+		return errors.New("usage: site -out dir (-wasm dir | -playground dir | -download url) [-src dir] [-root dir]")
 	}
 
 	tag, err := release(*src)
@@ -89,6 +92,16 @@ func run(args []string, stdout io.Writer) error {
 	var module map[string][]byte
 	if *local != "" {
 		module, err = readFiles(*local, wasmFiles)
+	} else if *playground != "" {
+		inventory, e := os.ReadFile(filepath.Join(*playground, "stdlib.json"))
+		if e != nil {
+			return e
+		}
+		names, e := playgroundFiles(inventory)
+		if e != nil {
+			return e
+		}
+		module, err = readFiles(*playground, names)
 	} else {
 		module, err = downloadModule(strings.TrimSuffix(*download, "/"), tag)
 	}
@@ -151,12 +164,18 @@ func downloadModule(base, tag string) (map[string][]byte, error) {
 	if status != http.StatusOK {
 		return nil, fmt.Errorf("%s/%s/checksums.txt: status %d", base, tag, status)
 	}
-	archive := "gopuml_" + strings.TrimPrefix(tag, "v") + "_wasm.tar.gz"
-	var want string
+	prefix := "gopuml_" + strings.TrimPrefix(tag, "v")
+	checksums := map[string]string{}
 	for line := range strings.SplitSeq(string(sums), "\n") {
-		if f := strings.Fields(line); len(f) == 2 && f[1] == archive {
-			want = f[0]
+		if f := strings.Fields(line); len(f) == 2 {
+			checksums[f[1]] = f[0]
 		}
+	}
+	archive := prefix + "_playground.tar.gz"
+	want, playground := checksums[archive]
+	if !playground {
+		archive = prefix + "_wasm.tar.gz"
+		want = checksums[archive]
 	}
 	if want == "" {
 		return nil, fmt.Errorf("checksums.txt of %s has no %s", tag, archive)
@@ -172,7 +191,7 @@ func downloadModule(base, tag string) (map[string][]byte, error) {
 	if got := hex.EncodeToString(sum[:]); got != want {
 		return nil, fmt.Errorf("%s: SHA-256 %s, checksums.txt has %s", archive, got, want)
 	}
-	return unpack(archive, data)
+	return unpack(archive, data, playground)
 }
 
 // get returns the body and the status of a GET request.
@@ -187,7 +206,7 @@ func get(url string) ([]byte, int, error) {
 }
 
 // unpack returns the files of the module in a .tar.gz archive.
-func unpack(name string, data []byte) (map[string][]byte, error) {
+func unpack(name string, data []byte, playground bool) (map[string][]byte, error) {
 	gz, err := gzip.NewReader(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
@@ -202,21 +221,69 @@ func unpack(name string, data []byte) (map[string][]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
-		base := path.Base(h.Name)
-		if h.Typeflag != tar.TypeReg || !slices.Contains(wasmFiles, base) {
+		if h.Typeflag != tar.TypeReg {
 			continue
 		}
-		if module[base], err = io.ReadAll(tr); err != nil {
+		key := path.Base(h.Name)
+		if playground {
+			key = h.Name
+			if !fs.ValidPath(key) {
+				return nil, fmt.Errorf("%s: invalid archive path %q", name, key)
+			}
+			if !slices.Contains(wasmFiles, key) && !slices.Contains(licenseFiles, key) && key != "runtime.mjs" && key != "stdlib.json" && !strings.HasPrefix(key, "stdlib/") {
+				continue
+			}
+		} else if !slices.Contains(wasmFiles, key) {
+			continue
+		}
+		if _, ok := module[key]; ok {
+			return nil, fmt.Errorf("%s: duplicate %s", name, key)
+		}
+		if module[key], err = io.ReadAll(tr); err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 	}
-	for _, f := range wasmFiles {
+	required := wasmFiles
+	if playground {
+		required, err = playgroundFiles(module["stdlib.json"])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", name, err)
+		}
+		required = append(required, licenseFiles...)
+	}
+	for _, f := range required {
 		if module[f] == nil {
 			return nil, fmt.Errorf("%s has no %s", name, f)
 		}
 	}
+	if len(module) != len(required) {
+		return nil, fmt.Errorf("%s: unlisted library data", name)
+	}
 	return module, nil
 }
+
+// playgroundFiles is the complete runtime inventory, relative to the module.
+func playgroundFiles(inventory []byte) ([]string, error) {
+	var channels []string
+	if err := json.Unmarshal(inventory, &channels); err != nil {
+		return nil, fmt.Errorf("stdlib.json: %w", err)
+	}
+	if len(channels) == 0 {
+		return nil, errors.New("empty stdlib.json")
+	}
+	names := append(slices.Clone(wasmFiles), "runtime.mjs", "stdlib.json")
+	seen := map[string]bool{}
+	for _, channel := range channels {
+		if !channelPath.MatchString(channel) || seen[channel] {
+			return nil, fmt.Errorf("stdlib.json: invalid or duplicate channel %q", channel)
+		}
+		seen[channel] = true
+		names = append(names, "stdlib/"+channel)
+	}
+	return names, nil
+}
+
+var channelPath = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]*/(puml|sprite|svg|json|image)\.spm$`)
 
 // write replaces out with the files of src and the module, with its license
 // files, in out/wasm.
@@ -239,16 +306,43 @@ func write(src, out string, module map[string][]byte) error {
 		if err != nil {
 			return err
 		}
+		if rel == "index.html" && module["stdlib.json"] != nil {
+			data = bytes.Replace(data, []byte("<!-- library-help -->"), []byte(" Standard-library files load the first time your diagram needs them."), 1)
+		}
 		return os.WriteFile(filepath.Join(out, rel), data, 0o644)
 	})
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Join(out, "wasm"), 0o755); err != nil {
-		return err
+	dir := filepath.Join(out, "wasm")
+	bundle := ""
+	if _, ok := module["stdlib.json"]; ok {
+		// Relative imports and channel URLs stay together when a new site is deployed.
+		digest := sha256.New()
+		for _, name := range slices.Sorted(maps.Keys(module)) {
+			if slices.Contains(licenseFiles, name) {
+				continue
+			}
+			fmt.Fprintf(digest, "%s\x00%x\n", name, sha256.Sum256(module[name]))
+		}
+		bundle = fmt.Sprintf("%x", digest.Sum(nil))
 	}
 	for name, data := range module {
-		if err := os.WriteFile(filepath.Join(out, "wasm", name), data, 0o644); err != nil {
+		folder := dir
+		if !slices.Contains(licenseFiles, name) {
+			folder = filepath.Join(dir, bundle)
+		}
+		target := filepath.Join(folder, name)
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			return err
+		}
+	}
+	if bundle != "" {
+		loader := fmt.Sprintf("export { load } from './%s/plantuml.mjs';\n", bundle)
+		if err := os.WriteFile(filepath.Join(dir, "plantuml.mjs"), []byte(loader), 0o644); err != nil {
 			return err
 		}
 	}

@@ -43,6 +43,7 @@ type releaseBuild struct {
 	Main    string   `yaml:"main"`
 	Binary  string   `yaml:"binary"`
 	Env     []string `yaml:"env"`
+	Tags    []string `yaml:"tags"`
 	Flags   []string `yaml:"flags"`
 	Ldflags []string `yaml:"ldflags"`
 	Goos    []string `yaml:"goos"`
@@ -63,13 +64,13 @@ func checkReleaseConfig(data []byte) error {
 		return err
 	}
 	var errs []error
-	// build finds the build of main and checks what both builds share.
-	build := func(main string) (releaseBuild, bool) {
+	// Look up each build by ID because both WASM targets use the same main.
+	build := func(id, main string) (releaseBuild, bool) {
 		i := slices.IndexFunc(c.Builds, func(b releaseBuild) bool {
-			return b.Main == main
+			return b.ID == id && b.Main == main
 		})
 		if i < 0 {
-			errs = append(errs, fmt.Errorf("no build of %s", main))
+			errs = append(errs, fmt.Errorf("no %s build of %s", id, main))
 			return releaseBuild{}, false
 		}
 		b := c.Builds[i]
@@ -91,7 +92,7 @@ func checkReleaseConfig(data []byte) error {
 		return slices.Equal(got, want)
 	}
 
-	cli, ok := build("./cmd/plantuml")
+	cli, ok := build("cli", "./cmd/plantuml")
 	if ok {
 		if !sameSet(cli.Goos, "darwin", "linux", "windows") || !sameSet(cli.Goarch, "amd64", "arm64") || len(cli.Ignore) > 0 {
 			errs = append(errs, fmt.Errorf("the CLI targets are %v × %v (ignored %v), not linux, darwin and windows × amd64 and arm64", cli.Goos, cli.Goarch, cli.Ignore))
@@ -102,9 +103,11 @@ func checkReleaseConfig(data []byte) error {
 			errs = append(errs, errors.New("the CLI build does not set the version to the tag"))
 		}
 	}
-	wasm, ok := build("./cmd/plantuml-wasm")
-	if ok && (!slices.Equal(wasm.Goos, []string{"js"}) || !slices.Equal(wasm.Goarch, []string{"wasm"})) {
-		errs = append(errs, fmt.Errorf("the WASM targets are %v × %v, not js × wasm", wasm.Goos, wasm.Goarch))
+	for _, id := range []string{"wasm", "playground"} {
+		b, ok := build(id, "./cmd/plantuml-wasm")
+		if ok && (!slices.Equal(b.Goos, []string{"js"}) || !slices.Equal(b.Goarch, []string{"wasm"}) || slices.Contains(b.Tags, "playground") != (id == "playground")) {
+			errs = append(errs, fmt.Errorf("unexpected %s build targets or tags: %v × %v, tags %v", id, b.Goos, b.Goarch, b.Tags))
+		}
 	}
 
 	// The sources of the files of an archive, given as a path or as src.
@@ -148,7 +151,7 @@ func checkReleaseConfig(data []byte) error {
 			errs = append(errs, fmt.Errorf("the CLI archives contain %v besides the binary, not LICENSE, NOTICE and README.md", got))
 		}
 	}
-	if i := archive(wasm.ID, "WASM"); i >= 0 {
+	if i := archive("wasm", "WASM"); i >= 0 {
 		a := c.Archives[i]
 		if a.NameTemplate != "gopuml_{{ .Version }}_wasm" || !slices.Equal(a.Formats, []string{"tar.gz"}) {
 			errs = append(errs, fmt.Errorf("the WASM archive is %q in %v, not gopuml_{{ .Version }}_wasm in tar.gz", a.NameTemplate, a.Formats))
@@ -164,6 +167,22 @@ func checkReleaseConfig(data []byte) error {
 		}
 	}
 
+	if i := archive("playground", "playground"); i >= 0 {
+		a := c.Archives[i]
+		if a.NameTemplate != "gopuml_{{ .Version }}_playground" || !slices.Equal(a.Formats, []string{"tar.gz"}) ||
+			!sameSet(files(a.Files), ".cache/release/wasm_exec.js", ".cache/release/playground", "LICENSE", "NOTICE") {
+			errs = append(errs, errors.New("unexpected playground archive name, format or files"))
+		}
+		if !slices.ContainsFunc(a.Files, func(entry any) bool {
+			f, ok := entry.(map[string]any)
+			return ok && f["src"] == ".cache/release/playground" && f["dst"] == "." && f["strip_parent"] != true
+		}) {
+			errs = append(errs, errors.New("playground archive must preserve library paths"))
+		}
+		if !slices.Contains(c.Before.Hooks, "node tools/site/stage-playground.mjs .cache/release/playground") {
+			errs = append(errs, errors.New("playground archive staging hook missing"))
+		}
+	}
 	if c.Checksum.NameTemplate != "checksums.txt" || c.Checksum.Algorithm != "sha256" {
 		errs = append(errs, fmt.Errorf("the checksums are %q with %q, not checksums.txt with sha256", c.Checksum.NameTemplate, c.Checksum.Algorithm))
 	}
@@ -197,6 +216,9 @@ func TestReleaseConfig(t *testing.T) {
 		{"no NOTICE in the WASM archive", "      - LICENSE\n      - NOTICE\n\nchecksum:", "      - LICENSE\n\nchecksum:"},
 		{"wasm_exec.js not staged", "/lib/wasm/wasm_exec.js\" .cache", "/misc/wasm/wasm_exec.js\" .cache"},
 		{"no WASM build", "  - id: wasm\n    main: ./cmd/plantuml-wasm\n", "  - id: wasm\n    main: ./cmd/other\n"},
+		{"no playground tag", "      - playground\n    flags:", "    flags:"},
+		{"flattened channel paths", "        dst: .\n", "        strip_parent: true\n"},
+		{"no staged library data", "src: .cache/release/playground\n", "src: .cache/release/playground/*.mjs"},
 		{"checksums with SHA-1", "algorithm: sha256", "algorithm: sha1"},
 		{"changelog disabled", "  algorithm: sha256\n", "  algorithm: sha256\n\nchangelog:\n  disable: true\n"},
 	} {

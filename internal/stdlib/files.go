@@ -5,7 +5,7 @@
 // stdlib/ folder of the plantuml-mit 1.2026.9 jar, without the libraries
 // whose license does not allow bundling them (see NOTICE). Each library is
 // a folder of Brotli-compressed channel files (info.spm, puml.spm,
-// json.spm, sprite.spm, svg.spm, image.spm), embedded unchanged, and
+// json.spm, sprite.spm, svg.spm, image.spm), shipped unchanged, and
 // home.spm lists the library names. tools/stdlib imports the files.
 package stdlib
 

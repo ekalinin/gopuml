@@ -18,7 +18,7 @@ async function readAsset(url) {
     return readFile(url);
   }
   const response = await fetch(url, { mode: 'same-origin', redirect: 'error' });
-  if (!response.ok) throw new Error('Library asset ' + url.pathname + ': HTTP ' + response.status);
+  if (!response.ok) throw new Error('HTTP ' + response.status);
   return new Uint8Array(await response.arrayBuffer());
 }
 
@@ -29,8 +29,9 @@ async function start(wasmURL) {
     if (!channels.has(name)) return undefined;
     if (failedChannels.has(name)) return Promise.reject(failedChannels.get(name));
     return readAsset(new URL('./stdlib/' + name, import.meta.url)).catch(error => {
-      failedChannels.set(name, error);
-      throw error;
+      const failure = new Error(`Could not load library asset ${name}: ${error.message}`, { cause: error });
+      failedChannels.set(name, failure);
+      throw failure;
     });
   });
   // Run one Go render at a time so an asset error belongs to the right edit.
