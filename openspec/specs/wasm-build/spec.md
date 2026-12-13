@@ -17,7 +17,7 @@ The project SHALL build a WebAssembly module from the same sources as the CLI, t
 
 ### Requirement: JavaScript rendering API
 
-The WASM build SHALL expose a JavaScript function that takes source text and options (format, diagram index, page index, dark mode, metadata) and returns the rendered SVG or PNG bytes together with the width, height and error details. The same input SHALL produce output identical to the native build's output.
+The JavaScript function SHALL accept source, format, diagram and page indexes, dark mode and metadata. It SHALL return native-identical SVG or PNG bytes, dimensions and error details. Preserve available image bytes alongside `graphviz-failed` or `graphviz-timeout` for DOT failures. Denied includes SHALL return `access-denied` with the line even when also syntax errors. A suppressed DOT SVG remains successful.
 
 #### Scenario: Render in a browser
 
