@@ -79,6 +79,31 @@ test('all static and live examples match standalone SVGs', async ({ page }) => {
   }
 });
 
+test('a later diagram loads its library only when selected', async ({ page }) => {
+  const requests = libraryRequests(page);
+  await page.route('**/stdlib/tupadr3/sprite.spm', route => route.fulfill({ status: 503 }), { times: 1 });
+  await page.goto('./#playground');
+  const first = sequence('plain');
+  const source = first + '\n' + sprite('later');
+  await page.locator('#pg-source').fill(source);
+  await checkDownload(page, first);
+  expect(requests).toEqual([]);
+
+  // The editor shows diagram 0. Select diagram 1 through the same module.
+  const renderSecond = () => page.evaluate(async source => {
+    const renderer = await (await import('./wasm/plantuml.mjs')).load();
+    const { data, error, diagrams } = await renderer.render(source, { diagram: 1 });
+    if (error) throw new Error(error.message);
+    return { data: Array.from(data), diagrams };
+  }, source);
+  await expect(renderSecond()).rejects.toThrow(/sprite\.spm.*HTTP 503/);
+  expect(requests).toEqual(channels);
+  const second = await renderSecond();
+  expect(second.diagrams).toBe(2);
+  expect(Buffer.from(second.data)).toEqual(await expectedSVG(source, { diagram: 1 }));
+  expect(requests).toEqual([...channels, 'tupadr3/sprite.spm']);
+});
+
 for (const warm of [true, false]) {
   test(`a sprite include in a ${warm ? 'warm' : 'cold'} editor loads two channels once`, async ({ page }) => {
     const requests = libraryRequests(page);

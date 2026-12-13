@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path"
@@ -65,6 +66,88 @@ func TestRenderSelectDiagram(t *testing.T) {
 	}
 	if !bytes.Contains(res.Data, []byte(">page 2</text>")) {
 		t.Errorf("page 1 not selected: %.300s", res.Data)
+	}
+
+	src = "@startdef(id=d)\nA -> B : def\n@enddef\n" +
+		"@startuml\n!includedef d\n@enduml\n" +
+		"@startuml\n!include <tupadr3/font-awesome/server>\nA -> B : <$server>\n@enduml\n"
+	res, err = Render(t.Context(), src, &Options{Diagram: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Diagrams != 3 || !bytes.Contains(res.Data, []byte(">def</text>")) {
+		t.Errorf("got %d diagrams and %.300s, want 3 and the earlier definition", res.Diagrams, res.Data)
+	}
+}
+
+type countingFS struct {
+	fs.FS
+	opens int
+}
+
+func (f *countingFS) Open(name string) (fs.File, error) {
+	f.opens++
+	return f.FS.Open(name)
+}
+
+func TestRenderSkipsLaterIncludes(t *testing.T) {
+	files := &countingFS{FS: fstest.MapFS{"later.iuml": {Data: []byte("Carol -> Dave : later\n")}}}
+	src := seqSource + "@startuml\n!include later.iuml\n@enduml\n"
+	opts := &Options{FS: files}
+	res, err := Render(t.Context(), src, opts)
+	if err != nil || res.Diagrams != 2 || !bytes.Contains(res.Data, []byte(">hello</text>")) {
+		t.Fatalf("expected the first diagram of two, got error %v", err)
+	}
+	if files.opens != 0 {
+		t.Errorf("rendering the first diagram opened the later include %d times", files.opens)
+	}
+	files.opens = 0
+	blocks, err := Inspect(t.Context(), src, opts)
+	if err != nil || len(blocks) != 2 || blocks[1].Err != nil || files.opens == 0 {
+		t.Fatalf("Inspect: %d blocks, %d opens, error %v", len(blocks), files.opens, err)
+	}
+	for _, index := range []int{-1, 2} {
+		files.opens = 0
+		res, err := Render(t.Context(), src, &Options{FS: files, Diagram: index})
+		if res != nil || !errors.Is(err, ErrNoDiagram) || files.opens != 0 {
+			t.Errorf("diagram %d: error %v, %d opens, want ErrNoDiagram without file access", index, err, files.opens)
+		}
+	}
+}
+
+func TestRenderMatchesInspectedBlock(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		page, line int
+	}{
+		{"second page", "A -> B : one\nnewpage\nB -> A : two", 1, 0},
+		{"syntax error", "Alice -> Bob\nfoo bar baz", 0, 6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := seqSource + "@startuml\n" + tc.body + "\n@enduml\n" + seqSource
+			opts := &Options{Diagram: 1, Page: tc.page}
+			blocks, err := Inspect(t.Context(), src, opts)
+			if err != nil || len(blocks) != 3 {
+				t.Fatalf("Inspect: %d blocks, error %v", len(blocks), err)
+			}
+			var buf bytes.Buffer
+			want, blockErr := blocks[1].Render(t.Context(), &buf, tc.page, opts)
+			got, renderErr := Render(t.Context(), src, opts)
+			for _, err := range []error{blockErr, renderErr} {
+				if tc.line == 0 {
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else if se, ok := errors.AsType[*SyntaxError](err); !ok || se.Line != tc.line {
+					t.Fatalf("error %v, want syntax error on line %d", err, tc.line)
+				}
+			}
+			if got == nil || want == nil || got.Diagrams != len(blocks) || got.Pages != want.Pages ||
+				got.Width != want.Width || got.Height != want.Height || got.Description != want.Description ||
+				!bytes.Equal(got.Data, buf.Bytes()) {
+				t.Error("selected page differs from the inspected block in output or metadata")
+			}
+		})
 	}
 }
 
@@ -259,6 +342,31 @@ func BenchmarkRenderSmallPNG(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		Render(b.Context(), seqSource, opts)
+	}
+}
+
+// BenchmarkRenderSelectDiagram measures the cost of preceding and following
+// blocks separately, drawing the same SVG in each case.
+func BenchmarkRenderSelectDiagram(b *testing.B) {
+	for _, n := range []int{1, 10, 100, 1000} {
+		src := strings.Repeat(seqSource, n)
+		for _, sel := range []struct {
+			name  string
+			index int
+		}{{"first", 0}, {"last", n - 1}} {
+			b.Run(fmt.Sprintf("%s/%d", sel.name, n), func(b *testing.B) {
+				opts := &Options{Diagram: sel.index}
+				if _, err := Render(b.Context(), src, opts); err != nil {
+					b.Fatal(err)
+				}
+				b.ReportAllocs()
+				for b.Loop() {
+					if _, err := Render(b.Context(), src, opts); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
 	}
 }
 

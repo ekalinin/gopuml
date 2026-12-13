@@ -1,6 +1,6 @@
 ## 1. Conformance cases first
 
-- [ ] 1.1 Extend `TestRenderSelectDiagram` with three blocks, an earlier `@startdef(id=d)` and `!includedef d`. Confirm the middle SVG contains `def` and reports three diagrams (design D1).
+- [x] 1.1 Extend `TestRenderSelectDiagram` with three blocks, an earlier `@startdef(id=d)` and `!includedef d`. Confirm the middle SVG contains `def` and reports three diagrams (design D1).
 - [ ] 1.2 Use a counting host FS and `!include later.iuml` in the suffix. Confirm zero suffix opens for selection, a read for full inspection, and unchanged page 2 and out-of-range results (design D1).
 - [ ] 1.3 Factor the prefix path in `internal/engine` and route `Render` through it. Compare the selected page with `Inspect` plus `Block.Render` and run the existing CLI multiple-block tests (design D1).
 
