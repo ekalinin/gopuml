@@ -17,6 +17,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 
 	"github.com/ekalinin/gopuml/internal/conformance"
 )
@@ -88,6 +89,41 @@ func TestRenderSyntaxErrorDetails(t *testing.T) {
 	res, err = Render(context.Background(), src, &Options{NoErrorImage: true})
 	if res != nil || !errors.As(err, &se) {
 		t.Errorf("NoErrorImage: result %v, error %v", res, err)
+	}
+}
+
+func TestIncludeErrorDetails(t *testing.T) {
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		name, target, message string
+		opts                  Options
+		denied                bool
+	}{
+		{"denied URL", "https://example.invalid/style.iuml", "Cannot open URL", Options{SecurityProfile: "SANDBOX"}, true},
+		{"denied file", "style.iuml", "cannot include style.iuml", Options{SecurityProfile: "SANDBOX", Dir: dir}, true},
+		{"missing file", "style.iuml", "cannot include style.iuml", Options{Dir: dir}, false},
+		{"missing host file", "style.iuml", "cannot include style.iuml", Options{SecurityProfile: "SANDBOX", FS: fstest.MapFS{}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "@startuml\n!include " + tc.target + "\nAlice -> Bob\n@enduml\n"
+			blocks, err := Inspect(t.Context(), src, &tc.opts)
+			if err != nil || len(blocks) != 1 {
+				t.Fatalf("Inspect: %d blocks, error %v", len(blocks), err)
+			}
+			res, err := Render(t.Context(), src, &tc.opts)
+			if res == nil || !bytes.Contains(res.Data, []byte(tc.message)) || bytes.Contains(res.Data, []byte(dir)) {
+				t.Errorf("expected error image with %q and no resolved path", tc.message)
+			}
+			for _, got := range []error{blocks[0].Err, err} {
+				se, ok := errors.AsType[*SyntaxError](got)
+				if !ok || !errors.Is(got, ErrSyntax) || se.Line != 2 || se.Message != tc.message || got.Error() != se.Error() {
+					t.Errorf("expected syntax diagnostic on line 2, got %v", got)
+				}
+				if errors.Is(got, ErrAccessDenied) != tc.denied {
+					t.Errorf("error %v: want access denied %t", got, tc.denied)
+				}
+			}
+		})
 	}
 }
 

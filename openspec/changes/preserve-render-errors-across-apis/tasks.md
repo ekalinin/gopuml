@@ -1,7 +1,7 @@
 ## 1. Conformance cases first
 
-- [ ] 1.1 Extend the Go cases behind `dot-diagram/png-without-dot` and `library-api/missing-graphviz`. With `digraph G {`, `a -> b`, `}` between DOT delimiters, assert CLI exit 200 with the 181 by 26 error PNG and a typed Go failure with image bytes. Check `TestScenarioCoverage` (design D1).
-- [ ] 1.2 Extend the mapped syntax and WASM tests with a sandbox-denied `!include https://example.invalid/style.iuml` on line 2 and a missing host file. Check that both retain line 2 and only the rejection matches access denial (design D2).
+- [x] 1.1 Extend the Go cases behind `dot-diagram/png-without-dot` and `library-api/missing-graphviz`. With `digraph G {`, `a -> b`, `}` between DOT delimiters, assert CLI exit 200 with the 181 by 26 error PNG and a typed Go failure with image bytes. Check `TestScenarioCoverage` (design D1).
+- [x] 1.2 Extend the mapped syntax and WASM tests with a sandbox-denied `!include https://example.invalid/style.iuml` on line 2 and a missing host file. Check that both retain line 2 and only the rejection matches access denial (design D2).
 
 ## 2. Preserve causes through the adapters
 

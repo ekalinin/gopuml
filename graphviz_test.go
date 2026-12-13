@@ -4,9 +4,11 @@
 package gopuml
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -52,6 +54,28 @@ func TestRenderMissingGraphviz(t *testing.T) {
 	}
 	if res == nil || !strings.Contains(string(res.Data), "Cannot find Graphviz") || res.Width == 0 {
 		t.Errorf("no error image: %+v", res)
+	}
+
+	t.Setenv("GRAPHVIZ_DOT", "")
+	const src = "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"
+	for _, tc := range []struct {
+		path string
+		want error
+	}{
+		{"/nonexistent/graphviz/dot", ErrGraphvizNotFound},
+		{"", ErrGraphvizFailed},
+	} {
+		res, err := Render(t.Context(), src, &Options{Format: PNG, DotPath: tc.path})
+		if !errors.Is(err, tc.want) {
+			t.Errorf("dot %q: error %v, want %v", tc.path, err, tc.want)
+		}
+		if res == nil || res.Width == 0 || res.Height == 0 {
+			t.Fatalf("dot %q: missing error image", tc.path)
+		}
+		img, err := png.Decode(bytes.NewReader(res.Data))
+		if err != nil || img.Bounds().Dx() != res.Width || img.Bounds().Dy() != res.Height {
+			t.Errorf("dot %q: want a %dx%d PNG, decode error %v", tc.path, res.Width, res.Height, err)
+		}
 	}
 }
 
