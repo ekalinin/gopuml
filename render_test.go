@@ -80,37 +80,38 @@ func TestRenderSelectDiagram(t *testing.T) {
 	}
 }
 
-type countingFS struct {
+type recordingFS struct {
 	fs.FS
-	opens int
+	opens []string
 }
 
-func (f *countingFS) Open(name string) (fs.File, error) {
-	f.opens++
+func (f *recordingFS) Open(name string) (fs.File, error) {
+	f.opens = append(f.opens, name)
 	return f.FS.Open(name)
 }
 
 func TestRenderSkipsLaterIncludes(t *testing.T) {
-	files := &countingFS{FS: fstest.MapFS{"later.iuml": {Data: []byte("Carol -> Dave : later\n")}}}
+	files := &recordingFS{FS: fstest.MapFS{"later.iuml": {Data: []byte("Carol -> Dave : later\n")}}}
 	src := seqSource + "@startuml\n!include later.iuml\n@enduml\n"
 	opts := &Options{FS: files}
 	res, err := Render(t.Context(), src, opts)
 	if err != nil || res.Diagrams != 2 || !bytes.Contains(res.Data, []byte(">hello</text>")) {
 		t.Fatalf("expected the first diagram of two, got error %v", err)
 	}
-	if files.opens != 0 {
-		t.Errorf("rendering the first diagram opened the later include %d times", files.opens)
+	// Rendering the selected diagram may look up plantuml.skin.
+	if slices.Contains(files.opens, "later.iuml") {
+		t.Errorf("rendering the first diagram opened the later include: %q", files.opens)
 	}
-	files.opens = 0
+	files.opens = nil
 	blocks, err := Inspect(t.Context(), src, opts)
-	if err != nil || len(blocks) != 2 || blocks[1].Err != nil || files.opens == 0 {
-		t.Fatalf("Inspect: %d blocks, %d opens, error %v", len(blocks), files.opens, err)
+	if err != nil || len(blocks) != 2 || blocks[1].Err != nil || !slices.Contains(files.opens, "later.iuml") {
+		t.Fatalf("Inspect: %d blocks, opened %q, error %v", len(blocks), files.opens, err)
 	}
 	for _, index := range []int{-1, 2} {
-		files.opens = 0
+		files.opens = nil
 		res, err := Render(t.Context(), src, &Options{FS: files, Diagram: index})
-		if res != nil || !errors.Is(err, ErrNoDiagram) || files.opens != 0 {
-			t.Errorf("diagram %d: error %v, %d opens, want ErrNoDiagram without file access", index, err, files.opens)
+		if res != nil || !errors.Is(err, ErrNoDiagram) || len(files.opens) != 0 {
+			t.Errorf("diagram %d: error %v, opened %q, want ErrNoDiagram without file access", index, err, files.opens)
 		}
 	}
 }
@@ -138,7 +139,9 @@ func TestRenderMatchesInspectedBlock(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-				} else if se, ok := errors.AsType[*SyntaxError](err); !ok || se.Line != tc.line {
+					continue
+				}
+				if se, ok := errors.AsType[*SyntaxError](err); !ok || se.Line != tc.line {
 					t.Fatalf("error %v, want syntax error on line %d", err, tc.line)
 				}
 			}

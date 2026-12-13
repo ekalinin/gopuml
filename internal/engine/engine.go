@@ -131,6 +131,27 @@ func defines(rc *core.RenderContext, src Source) *tim.Defines {
 // Parse splits a source into blocks, preprocesses each and builds its
 // diagram, as upstream's BlockUmlBuilder.
 func Parse(ctx context.Context, rc *core.RenderContext, src Source) ([]*Block, error) {
+	blocks := core.BuildBlocks(src.Text, rc.Desc, rc.Config)
+	return parseBlocks(ctx, rc, src, blocks, 0)
+}
+
+// ParseSelected returns the selected block and the total number of blocks.
+// An out-of-range index returns a nil block without preprocessing the source.
+func ParseSelected(ctx context.Context, rc *core.RenderContext, src Source, index int) (*Block, int, error) {
+	blocks := core.BuildBlocks(src.Text, rc.Desc, rc.Config)
+	if index < 0 || index >= len(blocks) {
+		return nil, len(blocks), nil
+	}
+	out, err := parseBlocks(ctx, rc, src, blocks[:index+1], index)
+	if err != nil {
+		return nil, len(blocks), err
+	}
+	return out[0], len(blocks), nil
+}
+
+// parseBlocks preprocesses the given blocks in order. Blocks before first
+// supply definitions for !includedef but need no diagram of their own.
+func parseBlocks(ctx context.Context, rc *core.RenderContext, src Source, blocks []*core.Block, first int) ([]*Block, error) {
 	rc = withEmbeddedDiagrams(rc)
 	defs := &tim.BlockDefinitions{}
 	env := defines(rc, src)
@@ -141,7 +162,7 @@ func Parse(ctx context.Context, rc *core.RenderContext, src Source) ([]*Block, e
 		access.Config.Profile, _ = security.ParseProfile(rc.SecurityProfile)
 	}
 	var out []*Block
-	for _, blk := range core.BuildBlocks(src.Text, rc.Desc, rc.Config) {
+	for i, blk := range blocks {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -150,8 +171,11 @@ func Parse(ctx context.Context, rc *core.RenderContext, src Source) ([]*Block, e
 		if res == nil {
 			return nil, err
 		}
-		b := &Block{Raw: blk.Lines, Data: res.Lines, Log: res.Log}
 		defs.Add(res.Lines)
+		if i < first {
+			continue
+		}
+		b := &Block{Raw: blk.Lines, Data: res.Lines, Log: res.Log}
 		if err != nil {
 			b.Diagram = preprocessorError(res, err)
 		} else {

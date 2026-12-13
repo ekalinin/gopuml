@@ -163,19 +163,24 @@ func renderContext(opts *Options) (*core.RenderContext, error) {
 	return rc, nil
 }
 
-// Inspect lists the blocks of a source with their diagram type and syntax
-// status, without drawing them.
-func Inspect(ctx context.Context, source string, opts *Options) ([]*Block, error) {
+func prepareSource(ctx context.Context, source string, opts *Options) (*core.RenderContext, engine.Source, error) {
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return nil, engine.Source{}, err
 	}
 	rc, err := renderContext(opts)
-	if err != nil {
-		return nil, err
-	}
 	src := engine.Source{Text: source}
 	if opts != nil {
 		src.Filename = opts.Filename
+	}
+	return rc, src, err
+}
+
+// Inspect preprocesses every block of a source and lists its diagram type
+// and syntax status, without drawing it. It ignores opts.Diagram.
+func Inspect(ctx context.Context, source string, opts *Options) ([]*Block, error) {
+	rc, src, err := prepareSource(ctx, source, opts)
+	if err != nil {
+		return nil, err
 	}
 	blocks, err := engine.Parse(ctx, rc, src)
 	if err != nil {
@@ -183,31 +188,35 @@ func Inspect(ctx context.Context, source string, opts *Options) ([]*Block, error
 	}
 	out := make([]*Block, len(blocks))
 	for i, eb := range blocks {
-		b := &Block{Family: eb.Family(), Description: eb.Diagram.Description(), b: eb}
-		b.Name, _ = eb.Name()
-		switch d := eb.Diagram.(type) {
-		case *core.ErrorDiagram:
-			if d.NotSupportedYet {
-				b.Err = &UnsupportedError{Line: d.Position() + 1, Message: d.Error.Message()}
-			} else {
-				se := &SyntaxError{Line: d.Position() + 1, Message: d.Error.Message()}
-				b.Err = se
-				if errors.Is(d.Cause, ErrAccessDenied) {
-					b.Err = &deniedIncludeError{se}
-				}
-			}
-		case *core.UnsupportedDiagram:
-			line := 1
-			if loc := eb.Raw[0].Location; loc != nil {
-				line = loc.Position + 1
-			}
-			b.Err = &UnsupportedError{Line: line, Message: "Diagram not supported by this release of PlantUML: " + d.Directive}
-		case core.TypedDiagram:
-			b.Type = d.DiagramType().String()
-		}
-		out[i] = b
+		out[i] = inspectBlock(eb)
 	}
 	return out, nil
+}
+
+func inspectBlock(eb *engine.Block) *Block {
+	b := &Block{Family: eb.Family(), Description: eb.Diagram.Description(), b: eb}
+	b.Name, _ = eb.Name()
+	switch d := eb.Diagram.(type) {
+	case *core.ErrorDiagram:
+		if d.NotSupportedYet {
+			b.Err = &UnsupportedError{Line: d.Position() + 1, Message: d.Error.Message()}
+		} else {
+			se := &SyntaxError{Line: d.Position() + 1, Message: d.Error.Message()}
+			b.Err = se
+			if errors.Is(d.Cause, ErrAccessDenied) {
+				b.Err = &deniedIncludeError{se}
+			}
+		}
+	case *core.UnsupportedDiagram:
+		line := 1
+		if loc := eb.Raw[0].Location; loc != nil {
+			line = loc.Position + 1
+		}
+		b.Err = &UnsupportedError{Line: line, Message: "Diagram not supported by this release of PlantUML: " + d.Directive}
+	case core.TypedDiagram:
+		b.Type = d.DiagramType().String()
+	}
+	return b
 }
 
 // Source returns the lines of the block, from the start line to the end
@@ -265,10 +274,12 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opts *Options
 }
 
 // Render draws the diagram and page selected by opts.Diagram and opts.Page.
+// It counts all blocks but preprocesses only through the selected block,
+// so earlier definitions are available and later includes are not read.
 // Syntax and Graphviz errors can return a non-nil Result containing a
 // diagnostic image. NoErrorImage suppresses the image for syntax errors.
 func Render(ctx context.Context, source string, opts *Options) (*Result, error) {
-	blocks, err := Inspect(ctx, source, opts)
+	rc, src, err := prepareSource(ctx, source, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -276,14 +287,18 @@ func Render(ctx context.Context, source string, opts *Options) (*Result, error) 
 	if opts != nil {
 		o = *opts
 	}
-	if o.Diagram < 0 || o.Diagram >= len(blocks) {
-		return nil, fmt.Errorf("%w: diagram %d out of range (%d diagrams)", ErrNoDiagram, o.Diagram, len(blocks))
+	block, count, err := engine.ParseSelected(ctx, rc, src, o.Diagram)
+	if err != nil {
+		return nil, err
+	}
+	if block == nil {
+		return nil, fmt.Errorf("%w: diagram %d out of range (%d diagrams)", ErrNoDiagram, o.Diagram, count)
 	}
 	var buf bytes.Buffer
-	res, err := blocks[o.Diagram].Render(ctx, &buf, o.Page, opts)
+	res, err := inspectBlock(block).Render(ctx, &buf, o.Page, opts)
 	if res != nil {
 		res.Data = buf.Bytes()
-		res.Diagrams = len(blocks)
+		res.Diagrams = count
 	}
 	return res, err
 }
