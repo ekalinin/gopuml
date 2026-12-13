@@ -90,15 +90,21 @@ test('a later diagram loads its library only when selected', async ({ page }) =>
   expect(requests).toEqual([]);
 
   // The editor shows diagram 0. Select diagram 1 through the same module.
-  const renderSecond = () => page.evaluate(async source => {
+  const renderSecond = input => page.evaluate(async source => {
     const renderer = await (await import('./wasm/plantuml.mjs')).load();
     const { data, error, diagrams } = await renderer.render(source, { diagram: 1 });
     if (error) throw new Error(error.message);
     return { data: Array.from(data), diagrams };
-  }, source);
-  await expect(renderSecond()).rejects.toThrow(/sprite\.spm.*HTTP 503/);
+  }, input);
+  const withDef = '@startdef(id=d)\nA -> B : def\n@enddef\n@startuml\n!includedef d\n@enduml\n' + sprite('later');
+  const middle = await renderSecond(withDef);
+  expect(middle.diagrams).toBe(3);
+  expect(Buffer.from(middle.data).toString()).toContain('>def</text>');
+  expect(requests).toEqual([]);
+
+  await expect(renderSecond(source)).rejects.toThrow(/sprite\.spm.*HTTP 503/);
   expect(requests).toEqual(channels);
-  const second = await renderSecond();
+  const second = await renderSecond(source);
   expect(second.diagrams).toBe(2);
   expect(Buffer.from(second.data)).toEqual(await expectedSVG(source, { diagram: 1 }));
   expect(requests).toEqual([...channels, 'tupadr3/sprite.spm']);
