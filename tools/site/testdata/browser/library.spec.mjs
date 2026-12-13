@@ -49,6 +49,20 @@ test('the inventory contains exactly the redistributable data files', async () =
   }
 });
 
+test('both builds return the DOT crash PNG and its error', async ({ page }) => {
+  const source = '@startdot\ndigraph G {\na -> b\n}\n@enddot\n';
+  const standalone = await (await load()).render(source, { format: 'png' });
+  expect(standalone).toMatchObject({ error: { kind: 'graphviz-failed' }, width: 181, height: 26 });
+  await page.goto('./');
+  const result = await page.evaluate(async source => {
+    const renderer = await (await import('./wasm/plantuml.mjs')).load();
+    const { data, error, width, height } = await renderer.render(source, { format: 'png' });
+    return { data: Array.from(data), error, width, height };
+  }, source);
+  expect(result).toMatchObject({ error: { kind: 'graphviz-failed' }, width: 181, height: 26 });
+  expect(Buffer.from(result.data)).toEqual(Buffer.from(standalone.data));
+});
+
 test('all static and live examples match standalone SVGs', async ({ page }) => {
   await page.goto('./');
   for (const { name, source, preview } of examples) {

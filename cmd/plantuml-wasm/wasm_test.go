@@ -384,4 +384,8 @@ func TestWasmDotDiagram(t *testing.T) {
 	if r.Data == nil || !strings.Contains(*r.Data, ">This feature has been suppressed</text>") {
 		t.Errorf("WASM result is not the suppressed-feature document: %+v", r)
 	}
+	r = renderInNode(t, src, map[string]any{"format": "png"})
+	if r.Error == nil || r.Error.Kind != "graphviz-failed" || r.Data == nil || r.Width != 181 || r.Height != 26 {
+		t.Errorf("WASM result without dot: %+v, error %+v", r, r.Error)
+	}
 }

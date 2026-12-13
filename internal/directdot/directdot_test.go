@@ -5,7 +5,10 @@ package directdot_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"image/png"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -16,6 +19,7 @@ import (
 	"github.com/ekalinin/gopuml/internal/conformance"
 	"github.com/ekalinin/gopuml/internal/core"
 	"github.com/ekalinin/gopuml/internal/directdot"
+	"github.com/ekalinin/gopuml/internal/dot"
 	"github.com/ekalinin/gopuml/internal/export"
 	"github.com/ekalinin/gopuml/internal/klimt/font"
 )
@@ -37,14 +41,19 @@ func renderContext(t *testing.T, profile, dotPath string) *core.RenderContext {
 // format, with metadata.
 func exportDot(t *testing.T, rc *core.RenderContext, src string, format font.FileFormat) ([]byte, export.ImageData) {
 	t.Helper()
+	return exportDotWithError(t, rc, src, format, nil)
+}
+
+func exportDotWithError(t *testing.T, rc *core.RenderContext, src string, format font.FileFormat, want error) ([]byte, export.ImageData) {
+	t.Helper()
 	d, ok := parseDot(t, rc, src).(*directdot.PSystemDot)
 	if !ok {
 		t.Fatalf("%q is not a dot diagram", src)
 	}
 	var buf bytes.Buffer
 	data, err := d.ExportDiagramContext(t.Context(), &buf, 0, export.NewFileFormatOptionMetadata(format, true))
-	if err != nil {
-		t.Fatal(err)
+	if !errors.Is(err, want) || data == nil {
+		t.Fatalf("export returned %v, %v, want image data and %v", data, err, want)
 	}
 	return buf.Bytes(), data
 }
@@ -133,7 +142,7 @@ func TestDotPNGNamedDot(t *testing.T) {
 // TestDotMissingNamedDot checks the dot-diagram scenario "Named dot is
 // missing".
 func TestDotMissingNamedDot(t *testing.T) {
-	out, data := exportDot(t, renderContext(t, "INTERNET_WITH_DOTSVG", "/missing/dot"), graph, font.FormatSVG)
+	out, data := exportDotWithError(t, renderContext(t, "INTERNET_WITH_DOTSVG", "/missing/dot"), graph, font.FormatSVG, dot.ErrNotFound)
 	if !strings.Contains(string(out), ">There is an issue with your Dot/Graphviz installation</text>") || data.Status() != 503 {
 		t.Errorf("output %.300q, status %d, want the installation error image and status 503", out, data.Status())
 	}
@@ -148,12 +157,42 @@ func TestDotLayoutTimeout(t *testing.T) {
 	rc := renderContext(t, "INTERNET_WITH_DOTSVG", fakeDot(t, "exec sleep 30\n"))
 	rc.DotTimeout = time.Second
 	start := time.Now()
-	out, data := exportDot(t, rc, graph, font.FormatSVG)
+	out, data := exportDotWithError(t, rc, graph, font.FormatSVG, dot.ErrTimeout)
 	if !strings.Contains(string(out), ">GraphViz has crashed</text>") || data.Status() != 503 {
 		t.Errorf("output %.300q, status %d, want the crash image and status 503", out, data.Status())
 	}
 	if elapsed := time.Since(start); elapsed > 10*time.Second {
 		t.Errorf("the layout stopped after %s, want about 1s", elapsed)
+	}
+}
+
+func TestDotEmptyOutput(t *testing.T) {
+	rc := renderContext(t, "INTERNET_WITH_DOTSVG", fakeDot(t, "cat >/dev/null\n"))
+	out, data := exportDotWithError(t, rc, graph, font.FormatSVG, dot.ErrFailed)
+	if !strings.Contains(string(out), ">GraphViz has crashed</text>") || data.Status() != 503 {
+		t.Errorf("output %.300q, status %d, want the crash image and status 503", out, data.Status())
+	}
+}
+
+func TestDotCrashWriteError(t *testing.T) {
+	d := parseDot(t, renderContext(t, "INTERNET_WITH_DOTSVG", "/missing/dot"), graph).(*directdot.PSystemDot)
+	opt := export.NewFileFormatOptionMetadata(font.FormatSVG, true)
+	reader, writer := io.Pipe()
+	reader.Close()
+	data, err := d.ExportDiagramContext(t.Context(), writer, 0, opt)
+	if data != nil || !errors.Is(err, io.ErrClosedPipe) {
+		t.Errorf("export returned %v, %v, want only the write error", data, err)
+	}
+}
+
+func TestDotCanceled(t *testing.T) {
+	d := parseDot(t, renderContext(t, "INTERNET_WITH_DOTSVG", "/missing/dot"), graph).(*directdot.PSystemDot)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	var out bytes.Buffer
+	data, err := d.ExportDiagramContext(ctx, &out, 0, export.NewFileFormatOptionMetadata(font.FormatSVG, true))
+	if data != nil || out.Len() != 0 || !errors.Is(err, context.Canceled) {
+		t.Errorf("export returned %v, %v and %d bytes, want only context.Canceled", data, err, out.Len())
 	}
 }
 
@@ -178,7 +217,7 @@ func TestDotSuppressedSVG(t *testing.T) {
 }
 
 func TestDotPNGWithoutNamedDot(t *testing.T) {
-	out, data := exportDot(t, renderContext(t, "LEGACY", ""), graph, font.FormatPNG)
+	out, data := exportDotWithError(t, renderContext(t, "LEGACY", ""), graph, font.FormatPNG, dot.ErrFailed)
 	img, err := png.Decode(bytes.NewReader(out))
 	if err != nil {
 		t.Fatal(err)

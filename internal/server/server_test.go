@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -239,6 +240,39 @@ func TestNoDiagram(t *testing.T) {
 	if r.body != noValidStart {
 		t.Errorf("body %q", r.body)
 	}
+}
+
+func TestRealRenderStatuses(t *testing.T) {
+	t.Setenv("GRAPHVIZ_DOT", "")
+	h, err := New(Config{SecurityProfile: "INTERNET"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	const graph = "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"
+	r := do(t, srv, http.MethodPost, "/png", "text/plain", graph)
+	checkStatus(t, r, http.StatusServiceUnavailable)
+	checkHeaders(t, r.header, map[string]string{
+		"Content-Type":              "image/png",
+		"X-PlantUML-Diagram-Width":  "181",
+		"X-PlantUML-Diagram-Height": "26",
+	})
+	img, err := png.Decode(strings.NewReader(r.body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 181 || b.Dy() != 26 {
+		t.Errorf("crash image bounds %v, want 181x26", b)
+	}
+
+	checkStatus(t, do(t, srv, http.MethodPost, "/png", "text/plain", "Alice -> Bob"), http.StatusOK)
+	r = do(t, srv, http.MethodPost, "/png", "text/plain", "Alice -> Bob\nfoo bar baz")
+	checkStatus(t, r, http.StatusBadRequest)
+	r = do(t, srv, http.MethodPost, "/render", "application/json", `{"source":"Alice -> Bob\nfoo bar baz","options":["--svg"]}`)
+	checkStatus(t, r, http.StatusOK)
+	checkHeaders(t, r.header, map[string]string{"X-PlantUML-Diagram-Error-Line": "3"})
 }
 
 func TestRenderFailureReturns503(t *testing.T) {
