@@ -68,7 +68,8 @@ func (d *PSystemDot) ExportDiagram(w io.Writer, page int, opt export.FileFormatO
 // upstream's "There is an issue with your Dot/Graphviz installation" image,
 // and an engine that fails, times out or writes nothing (upstream's
 // CounterOutputStream counts nothing) its "GraphViz has crashed" image, both
-// with the CRASH status. Formats other than SVG and PNG are not ported.
+// with the CRASH status and the layout error. Formats other than SVG and
+// PNG are not ported.
 func (d *PSystemDot) ExportDiagramContext(ctx context.Context, w io.Writer, _ int, opt export.FileFormatOption) (export.ImageData, error) {
 	format := opt.FileFormat()
 	if format != font.FormatSVG && format != font.FormatPNG {
@@ -81,14 +82,14 @@ func (d *PSystemDot) ExportDiagramContext(ctx context.Context, w io.Writer, _ in
 		return export.ImageDataOK(), nil
 	}
 	out, err := d.layout.RenderFormat(ctx, d.Data(), strings.ToLower(format.String()))
-	if _, ok := errors.AsType[*dot.NotFoundError](err); ok {
-		return d.crash(w, opt, "There is an issue with your Dot/Graphviz installation")
-	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		return nil, ctxErr
 	}
-	if err != nil || len(out) == 0 {
-		return d.crash(w, opt, "GraphViz has crashed")
+	if err == nil && len(out) == 0 {
+		err = &dot.FailureError{Reason: "empty output"}
+	}
+	if err != nil {
+		return d.crash(w, opt, err)
 	}
 	if _, err := w.Write(out); err != nil {
 		return nil, err
@@ -97,9 +98,17 @@ func (d *PSystemDot) ExportDiagramContext(ctx context.Context, w io.Writer, _ in
 }
 
 // crash writes upstream's error image of one line, with the CRASH status.
-func (d *PSystemDot) crash(w io.Writer, opt export.FileFormatOption, line string) (export.ImageData, error) {
+func (d *PSystemDot) crash(w io.Writer, opt export.FileFormatOption, cause error) (export.ImageData, error) {
+	line := "GraphViz has crashed"
+	if errors.Is(cause, dot.ErrNotFound) {
+		line = "There is an issue with your Dot/Graphviz installation"
+	}
 	tb := klimt.GraphicStringsCreateForError([]string{line}, false)
-	return export.NewBuilder(tb, opt, false).Seed(d.seed).Status(statusCrash).Build().ExportTo(w)
+	data, err := export.NewBuilder(tb, opt, false).Seed(d.seed).Status(statusCrash).Build().ExportTo(w)
+	if err != nil {
+		return nil, err
+	}
+	return data, cause
 }
 
 // profileOf is the security profile of a render, LEGACY by default.

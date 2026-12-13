@@ -238,10 +238,11 @@ func TestDotPNGWithoutDot(t *testing.T) {
 	// by 26 pixels, and exits with 200.
 	t.Setenv("GRAPHVIZ_DOT", "")
 	dir := t.TempDir()
-	write(t, dir, map[string]string{"d.puml": "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"})
-	code, _, stderr := run(t, dir, "", "-tpng", "d.puml")
-	if code != cli.ExitSomeErrors {
-		t.Errorf("exit %d, stderr %q, want %d", code, stderr, cli.ExitSomeErrors)
+	const src = "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"
+	write(t, dir, map[string]string{"d.puml": src})
+	code, stdout, stderr := run(t, dir, "", "-tpng", "d.puml")
+	if code != cli.ExitSomeErrors || stdout != "" || stderr != "Some diagram description contains errors\n" {
+		t.Errorf("file: exit %d, stdout %q, stderr %q, want %d and only the error summary", code, stdout, stderr, cli.ExitSomeErrors)
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "d.png"))
 	if err != nil {
@@ -253,5 +254,9 @@ func TestDotPNGWithoutDot(t *testing.T) {
 	}
 	if b := img.Bounds(); b.Dx() != 181 || b.Dy() != 26 {
 		t.Errorf("image of %dx%d, want the crash image of 181x26", b.Dx(), b.Dy())
+	}
+	code, stdout, stderr = run(t, dir, src, "-tpng", "-pipe")
+	if code != cli.ExitSomeErrors || stdout != string(data) || stderr != "" {
+		t.Errorf("pipe: exit %d, %d bytes, stderr %q, want the same error PNG and no stderr", code, len(stdout), stderr)
 	}
 }

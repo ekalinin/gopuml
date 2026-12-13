@@ -184,9 +184,12 @@ func main() {
 }
 ```
 
-`Render` returns typed errors (`*gopuml.SyntaxError` with the line and
-message, `gopuml.ErrGraphvizNotFound`, `gopuml.ErrUnsupportedDiagram`,
-...) and, for a syntax error, the error image together with the error.
+`Render` can return a diagnostic image together with a syntax or Graphviz
+error. Check the result even when the error is non-nil. Use `errors.As` with
+`*gopuml.SyntaxError` for the line and message. A denied include also matches
+`errors.Is(err, gopuml.ErrAccessDenied)`. A missing file in an allowed
+directory only reports a syntax error.
+
 `gopuml.Inspect` lists the blocks of a source, and `gopuml.Encode` and
 `gopuml.Decode` convert sources to and from the text of server URLs.
 Includes can be resolved from an `fs.FS` given in the options.
@@ -229,7 +232,12 @@ layout intact. `make site` uses this build for the editor and its previews.
 Releases through v0.5.0 provide the standalone archive only.
 
 The module runs in the `SANDBOX` security profile. User-supplied includes come from
-the `files` option. Class, description, state, legacy activity, Chen EER, JSON,
+the `files` option. A denied URL reports `access-denied` and a missing host
+file reports `syntax`. Both errors include the source line. A failed DOT
+layout can return a diagnostic image alongside `graphviz-failed` or
+`graphviz-timeout`.
+
+Class, description, state, legacy activity, Chen EER, JSON,
 YAML and HCL diagrams are laid out by gogv, as in the native build.
 
 ## Graphviz

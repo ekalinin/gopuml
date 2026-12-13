@@ -33,7 +33,7 @@ var (
 	// ErrGraphvizFailed reports a layout, by dot or by gogv, that failed.
 	ErrGraphvizFailed = errors.New("plantuml: Graphviz dot failed")
 	// ErrAccessDenied reports a file or URL the security profile does not
-	// allow.
+	// allow. A denied include also matches ErrSyntax.
 	ErrAccessDenied = security.ErrDenied
 	// ErrDecode reports text that is not encoded diagram source.
 	ErrDecode = code.ErrNoCompression
@@ -54,6 +54,12 @@ func (e *SyntaxError) Error() string {
 
 // Is makes errors.Is(err, ErrSyntax) true for a *SyntaxError.
 func (e *SyntaxError) Is(target error) bool { return target == ErrSyntax }
+
+// A denied include keeps the original syntax diagnostic and its line.
+type deniedIncludeError struct{ *SyntaxError }
+
+func (e *deniedIncludeError) Is(target error) bool { return target == ErrAccessDenied }
+func (e *deniedIncludeError) Unwrap() error        { return e.SyntaxError }
 
 // UnsupportedError is a diagram whose type or family this implementation
 // does not provide.

@@ -49,6 +49,20 @@ test('the inventory contains exactly the redistributable data files', async () =
   }
 });
 
+test('both builds return the DOT crash PNG and its error', async ({ page }) => {
+  const source = '@startdot\ndigraph G {\na -> b\n}\n@enddot\n';
+  const standalone = await (await load()).render(source, { format: 'png' });
+  expect(standalone).toMatchObject({ error: { kind: 'graphviz-failed' }, width: 181, height: 26 });
+  await page.goto('./');
+  const result = await page.evaluate(async source => {
+    const renderer = await (await import('./wasm/plantuml.mjs')).load();
+    const { data, error, width, height } = await renderer.render(source, { format: 'png' });
+    return { data: Array.from(data), error, width, height };
+  }, source);
+  expect(result).toMatchObject({ error: { kind: 'graphviz-failed' }, width: 181, height: 26 });
+  expect(Buffer.from(result.data)).toEqual(Buffer.from(standalone.data));
+});
+
 test('all static and live examples match standalone SVGs', async ({ page }) => {
   await page.goto('./');
   for (const { name, source, preview } of examples) {
@@ -175,7 +189,7 @@ test('nested host includes and C4 use the same reader, unknown includes never fe
   page.on('request', r => requests.push(r.url()));
   for (const file of ['local.iuml', '<adaml/missing>', 'https://example.invalid/file']) {
     const err = await page.evaluate(async f => (await window.renderer.render('@startuml\n!include ' + f + '\nAlice -> Bob\n@enduml')).error, file);
-    expect(err).toBeTruthy();
+    expect(err).toMatchObject({ kind: file.startsWith('https://') ? 'access-denied' : 'syntax', line: 2 });
   }
   expect(requests).toEqual([]);
 });

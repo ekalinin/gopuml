@@ -5,6 +5,9 @@
 package tim
 
 import (
+	"errors"
+
+	"github.com/ekalinin/gopuml/internal/security"
 	"github.com/ekalinin/gopuml/internal/text"
 )
 
@@ -14,6 +17,7 @@ import (
 type EaterException struct {
 	Message  string
 	Location text.StringLocated
+	cause    error
 }
 
 func newEaterException(message string, location text.StringLocated) *EaterException {
@@ -21,6 +25,17 @@ func newEaterException(message string, location text.StringLocated) *EaterExcept
 }
 
 func (e *EaterException) Error() string { return e.Message }
+
+func (e *EaterException) Unwrap() error { return e.cause }
+
+// Keep only the policy decision. The access error may name a resolved path.
+func newIncludeException(message string, location text.StringLocated, err error) *EaterException {
+	e := newEaterException(message, location)
+	if errors.Is(err, security.ErrDenied) {
+		e.cause = security.ErrDenied
+	}
+	return e
+}
 
 // Java separates checked exceptions (EaterException, returned as errors
 // here) from runtime exceptions (NullPointerException, ArithmeticException,

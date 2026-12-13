@@ -80,6 +80,7 @@ var errorKinds = []struct {
 	err  error
 	kind string
 }{
+	{gopuml.ErrAccessDenied, "access-denied"},
 	{gopuml.ErrSyntax, "syntax"},
 	{gopuml.ErrNoDiagram, "no-diagram"},
 	{gopuml.ErrUnsupportedDiagram, "unsupported-diagram"},
@@ -87,7 +88,6 @@ var errorKinds = []struct {
 	{gopuml.ErrGraphvizNotFound, "graph-layout-unavailable"},
 	{gopuml.ErrGraphvizTimeout, "graphviz-timeout"},
 	{gopuml.ErrGraphvizFailed, "graphviz-failed"},
-	{gopuml.ErrAccessDenied, "access-denied"},
 	{gopuml.ErrDecode, "decode"},
 }
 

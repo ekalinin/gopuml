@@ -189,8 +189,12 @@ func TestWasmHostSuppliedInclude(t *testing.T) {
 		t.Errorf("the included variable is not used: %s", *r.Data)
 	}
 	r = renderInNode(t, src, map[string]any{"format": "svg"})
-	if r.Error == nil || r.Error.Kind != "syntax" || !strings.Contains(r.Error.Message, "style.iuml") {
+	if r.Error == nil || r.Error.Kind != "syntax" || r.Error.Line != 2 || !strings.Contains(r.Error.Message, "style.iuml") {
 		t.Errorf("without the file: %+v", r.Error)
+	}
+	r = renderInNode(t, strings.Replace(src, "style.iuml", "https://example.invalid/style.iuml", 1), nil)
+	if r.Error == nil || r.Error.Kind != "access-denied" || r.Error.Line != 2 || r.Data == nil || !strings.Contains(*r.Data, "Cannot open URL") {
+		t.Errorf("denied URL: %+v", r.Error)
 	}
 }
 
@@ -379,5 +383,9 @@ func TestWasmDotDiagram(t *testing.T) {
 	r := renderInNode(t, src, map[string]any{"format": "svg"})
 	if r.Data == nil || !strings.Contains(*r.Data, ">This feature has been suppressed</text>") {
 		t.Errorf("WASM result is not the suppressed-feature document: %+v", r)
+	}
+	r = renderInNode(t, src, map[string]any{"format": "png"})
+	if r.Error == nil || r.Error.Kind != "graphviz-failed" || r.Data == nil || r.Width != 181 || r.Height != 26 {
+		t.Errorf("WASM result without dot: %+v, error %+v", r, r.Error)
 	}
 }

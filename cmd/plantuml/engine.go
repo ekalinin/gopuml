@@ -12,6 +12,7 @@ import (
 
 	"github.com/ekalinin/gopuml/internal/cli"
 	"github.com/ekalinin/gopuml/internal/core"
+	"github.com/ekalinin/gopuml/internal/directdot"
 	"github.com/ekalinin/gopuml/internal/engine"
 	"github.com/ekalinin/gopuml/internal/klimt/font"
 	"github.com/ekalinin/gopuml/internal/security"
@@ -98,5 +99,9 @@ func (b cliBlock) Render(w io.Writer, page int, opt cli.RenderOptions) (int, err
 		return 0, fmt.Errorf("format %s is not supported", opt.Format)
 	}
 	img, err := b.Block.Render(context.Background(), w, page, engine.Options{Format: f, NoMetadata: opt.NoMetadata, DarkMode: opt.DarkMode})
+	// PSystemDot reports a crash through the image and exit status alone.
+	if _, ok := b.Diagram.(*directdot.PSystemDot); ok && img.Status == 503 {
+		return img.Status, nil
+	}
 	return img.Status, err
 }

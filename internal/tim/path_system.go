@@ -46,11 +46,15 @@ func (fa *fileAccess) stat(abs string) (fs.FileInfo, error) {
 // canRead is SFile.canRead: the profile allows the file and it exists
 // (directories included, as in Java).
 func (fa *fileAccess) canRead(abs string) bool {
+	return fa.checkRead(abs) == nil
+}
+
+func (fa *fileAccess) checkRead(abs string) error {
 	if !fa.access.Config.FileOK(abs) {
-		return false
+		return security.ErrDenied
 	}
 	_, err := fa.stat(abs)
-	return err == nil
+	return err
 }
 
 // isFile reports whether abs exists and is not a directory.
@@ -139,7 +143,16 @@ type sFile struct {
 	path string
 }
 
-func (f *sFile) newInputStream() ([]byte, error) { return f.fa.openFile(f.path), nil }
+func (f *sFile) newInputStream() ([]byte, error) {
+	data, err := f.fa.access.ReadFile(f.path)
+	if errors.Is(err, security.ErrDenied) {
+		return nil, security.ErrDenied
+	}
+	if err != nil {
+		return nil, nil
+	}
+	return data, nil
+}
 
 func (f *sFile) getParentFolder() (nFolder, error) {
 	return &nFolderRegular{fa: f.fa, dir: filepath.Dir(f.fa.canonical(f.path))}, nil
@@ -154,19 +167,29 @@ type nFolderRegular struct {
 }
 
 func (d *nFolderRegular) getInputFile(nameOrPath string) (inputFile, error) {
-	if filepath.IsAbs(nameOrPath) {
-		if d.fa.canRead(nameOrPath) {
-			return &sFile{fa: d.fa, path: filepath.Clean(nameOrPath)}, nil
-		}
-		return nil, nil
+	abs := filepath.IsAbs(nameOrPath)
+	p := nameOrPath
+	if !abs {
+		p = filepath.Join(d.dir, nameOrPath)
 	}
-	if p := filepath.Join(d.dir, nameOrPath); d.fa.canRead(p) {
-		return &sFile{fa: d.fa, path: p}, nil
+	err := d.fa.checkRead(p)
+	if err == nil {
+		return &sFile{fa: d.fa, path: filepath.Clean(p)}, nil
 	}
-	for _, dir := range d.fa.access.Config.IncludePaths {
-		if p := filepath.Join(dir, nameOrPath); d.fa.canRead(p) {
-			return &sFile{fa: d.fa, path: d.fa.canonical(p)}, nil
+	// A miss in any permitted directory is not a definitive denial.
+	denied := errors.Is(err, security.ErrDenied)
+	if !abs {
+		for _, dir := range d.fa.access.Config.IncludePaths {
+			p := filepath.Join(dir, nameOrPath)
+			if err := d.fa.checkRead(p); err == nil {
+				return &sFile{fa: d.fa, path: d.fa.canonical(p)}, nil
+			} else if !errors.Is(err, security.ErrDenied) {
+				denied = false
+			}
 		}
+	}
+	if denied {
+		return nil, security.ErrDenied
 	}
 	return nil, nil
 }
@@ -263,9 +286,17 @@ func (p *PathSystem) addImportFile(file string) {
 	*p.importedFolders = append(*p.importedFolders, zip)
 }
 
-func (p *PathSystem) getFile(filename string) (inputFile, error) { return p.getInputFile(filename) }
-
+// Themes and imports treat a denied candidate like a missing file.
 func (p *PathSystem) getInputFile(pth string) (inputFile, error) {
+	f, err := p.getIncludeFile(pth)
+	if errors.Is(err, security.ErrDenied) {
+		return nil, nil
+	}
+	return f, err
+}
+
+// getIncludeFile reports a denial only after trying the imported archives.
+func (p *PathSystem) getIncludeFile(pth string) (inputFile, error) {
 	if strings.HasPrefix(pth, "http://") || strings.HasPrefix(pth, "https://") {
 		u, ok := createURL(pth)
 		if !ok {
@@ -289,7 +320,7 @@ func (p *PathSystem) getInputFile(pth string) (inputFile, error) {
 		if p.fa.access.Config.FileOK(target) {
 			return &sFile{fa: p.fa, path: target}, nil
 		}
-		return nil, nil
+		return nil, security.ErrDenied
 	}
 	if rel, ok := strings.CutPrefix(pth, "~/"); ok {
 		// Expand to the user's home directory
@@ -304,10 +335,10 @@ func (p *PathSystem) getInputFile(pth string) (inputFile, error) {
 		if p.fa.access.Config.FileOK(target) {
 			return &sFile{fa: p.fa, path: target}, nil
 		}
-		return nil, nil
+		return nil, security.ErrDenied
 	}
 	result, err := p.currentFolder.getInputFile(pth)
-	if err != nil {
+	if err != nil && !errors.Is(err, security.ErrDenied) {
 		return nil, err
 	}
 	// An nFolderZip never returns nil: check that the entry exists
@@ -329,7 +360,7 @@ func (p *PathSystem) getInputFile(pth string) (inputFile, error) {
 		// a missing file here.
 		return nil, nil
 	}
-	return result, nil
+	return result, err
 }
 
 // fileSystemGetFile is FileSystem.getFile, used by !import: the file

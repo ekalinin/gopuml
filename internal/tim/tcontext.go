@@ -5,6 +5,7 @@
 package tim
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/ekalinin/gopuml/internal/core"
 	"github.com/ekalinin/gopuml/internal/json"
+	"github.com/ekalinin/gopuml/internal/security"
 	bundled "github.com/ekalinin/gopuml/internal/stdlib"
 	"github.com/ekalinin/gopuml/internal/text"
 )
@@ -423,11 +425,13 @@ func (c *TContext) executeIncludesub(memory TMemory, s text.StringLocated) (err 
 	}
 	what := include.getWhat()
 	var sub *Sub
+	var lookupErr error
 	if filename, blocname, ok := strings.Cut(what, "!"); ok {
-		f2, err := c.pathSystem.getFile(filename)
-		if err != nil {
+		f2, err := c.pathSystem.getIncludeFile(filename)
+		if err != nil && !errors.Is(err, security.ErrDenied) {
 			return newEaterException("cannot include "+what, s)
 		}
+		lookupErr = err
 		if f2 != nil {
 			saveImportedFiles = c.pathSystem
 			parent, err := f2.getParentFolder()
@@ -437,7 +441,7 @@ func (c *TContext) executeIncludesub(memory TMemory, s text.StringLocated) (err 
 			c.pathSystem = c.pathSystem.withCurrentDir(parent)
 			data, err := f2.newInputStream()
 			if err != nil {
-				return newEaterException("cannot include "+what, s)
+				return newIncludeException("cannot include "+what, s, err)
 			}
 			if data == nil {
 				throwRuntime("NullPointerException", "")
@@ -453,7 +457,7 @@ func (c *TContext) executeIncludesub(memory TMemory, s text.StringLocated) (err 
 		sub = c.subs[what]
 	}
 	if sub == nil {
-		return newEaterException("cannot include "+what, s)
+		return newIncludeException("cannot include "+what, s, lookupErr)
 	}
 	return c.executeLinesInternal(memory, sub.lines(), functionNone)
 }
@@ -555,9 +559,9 @@ func (c *TContext) executeInclude(memory TMemory, s text.StringLocated) error {
 	case strings.HasPrefix(what, "[") && strings.HasSuffix(what, "]"):
 		return newEaterException("cannot include java.io.IOException: To be finished", s)
 	default:
-		f2, err := c.pathSystem.getInputFile(what)
+		f2, err := c.pathSystem.getIncludeFile(what)
 		if err != nil {
-			return newEaterException("cannot include "+err.Error(), s)
+			return includeFileError(what, s, err)
 		}
 		if f2 != nil {
 			// Only the files of the file system are recorded, by their
@@ -581,7 +585,7 @@ func (c *TContext) executeInclude(memory TMemory, s text.StringLocated) error {
 			}
 			data, err := f2.newInputStream()
 			if err != nil {
-				return newEaterException("cannot include "+err.Error(), s)
+				return includeFileError(what, s, err)
 			}
 			if data == nil {
 				throwRuntime("NullPointerException", "")
@@ -612,6 +616,13 @@ func (c *TContext) executeInclude(memory TMemory, s text.StringLocated) error {
 		return err
 	}
 	return newEaterException("cannot include "+what, s)
+}
+
+func includeFileError(what string, s text.StringLocated, err error) error {
+	if errors.Is(err, security.ErrDenied) {
+		return newIncludeException("cannot include "+what, s, err)
+	}
+	return newEaterException("cannot include "+err.Error(), s)
 }
 
 func (c *TContext) isLegacyDefine(functionName string) bool {

@@ -71,6 +71,8 @@ type ErrorDiagram struct {
 	// Trace holds the lines consumed before the error.
 	Trace []text.StringLocated
 	Error ErrorUml
+	// Cause retains the preprocessing error behind the displayed message.
+	Cause error
 	// NotSupportedYet marks the "not supported yet" error of a diagram
 	// type or family this implementation does not parse yet.
 	NotSupportedYet bool
