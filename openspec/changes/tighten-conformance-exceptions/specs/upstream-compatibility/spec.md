@@ -26,8 +26,9 @@ Every PR and main push SHALL run all groups on linux/amd64 inside the pinned ref
 
 #### Scenario: Known differences do not fail the run
 
-- **WHEN** the only failing cases are listed in the known-differences file
+- **WHEN** each failure matches a documented case, format and comparison kind and all entries still apply
 - **THEN** the conformance run passes, and the report lists those cases as known differences
+- **AND** a subsequent complete comparison that resolves an entry fails until that obsolete exception is removed
 
 #### Scenario: Stale committed reference fails the run
 
@@ -43,4 +44,3 @@ Every PR and main push SHALL run all groups on linux/amd64 inside the pinned ref
 
 - **WHEN** the run renders the class case `graph-layout/class-layout` with this implementation in the reference container, whose environment sets `GRAPHVIZ_DOT`
 - **THEN** this implementation lays the case out with the built-in engine, and the container's `dot` runs only for the reference
-- **AND** the comparison still uses the pinned Graphviz for reference renders
