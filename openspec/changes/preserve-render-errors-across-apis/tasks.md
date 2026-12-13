@@ -13,5 +13,5 @@
 
 - [x] 3.1 Run `make test wasm` and `make conformance REQUIRE=all` (add `GO_IN_IMAGE=1` on linux/amd64 as in CI, run natively on arm64 per README). Require zero failures, no known differences that now pass and unchanged results for unrelated types (design D2).
 - [x] 3.2 Check `README.md` counts against `conformance-report.md` and the format table against `site/index.html`, then run `make lint` and `make provenance` (design D2).
-- [ ] 3.3 With user approval, push the isolated branch, open a PR and verify the `test` and `conformance` jobs pass (design D2).
+- [x] 3.3 With user approval, push the isolated branch, open a PR and verify the `test` and `conformance` jobs pass (design D2).
 - [x] 3.4 Run `openspec validate preserve-render-errors-across-apis --strict` and resolve any diagnostics (design D2).
