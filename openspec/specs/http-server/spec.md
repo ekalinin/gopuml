@@ -62,7 +62,7 @@ Source without a `@start` line SHALL be wrapped in `@startuml`/`@enduml`. A requ
 
 ### Requirement: Error responses
 
-For a diagram with a syntax error, the server SHALL return the error image with status 400, as both upstream servers do; `POST /render` SHALL return it with status 200, as upstream's built-in server does. It SHALL add the `X-PlantUML-Diagram-Error` and `X-PlantUML-Diagram-Error-Line` headers, with the line number of upstream's built-in server. Encoded text that cannot be decoded SHALL get status 200 with upstream's error image about a bad URL, as upstream's built-in server does. A rendering failure such as a Graphviz crash SHALL get status 503, as upstream's built-in server does.
+Syntax errors SHALL return an image with HTTP 400 (200 on `POST /render`), `X-PlantUML-Diagram-Error` and `X-PlantUML-Diagram-Error-Line` using upstream line numbering. Undecodable URLs SHALL return the bad URL image with 200. Render failures including direct DOT crashes SHALL return 503 on all render routes, as upstream does, preserving any diagnostic image, its MIME type and dimensions.
 
 #### Scenario: Syntax error by URL
 
