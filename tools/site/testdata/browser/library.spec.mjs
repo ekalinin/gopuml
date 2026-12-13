@@ -189,7 +189,7 @@ test('nested host includes and C4 use the same reader, unknown includes never fe
   page.on('request', r => requests.push(r.url()));
   for (const file of ['local.iuml', '<adaml/missing>', 'https://example.invalid/file']) {
     const err = await page.evaluate(async f => (await window.renderer.render('@startuml\n!include ' + f + '\nAlice -> Bob\n@enduml')).error, file);
-    expect(err).toBeTruthy();
+    expect(err).toMatchObject({ kind: file.startsWith('https://') ? 'access-denied' : 'syntax', line: 2 });
   }
   expect(requests).toEqual([]);
 });

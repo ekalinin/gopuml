@@ -195,6 +195,29 @@ func TestIncludeFromFiles(t *testing.T) {
 		access := &security.Access{Config: security.Config{Profile: security.Sandbox}}
 		_, err := preprocessBlock(t, "@startuml\nAlice -> Bob : hi\n!include a.iuml\n@enduml\n", access, dir)
 		wantError(t, err, "cannot include a.iuml", 2)
+		if !errors.Is(err, security.ErrDenied) {
+			t.Errorf("expected denial, got %v", err)
+		}
+		_, err = preprocessBlock(t, "@startuml\n!includesub a.iuml!part\n@enduml\n", access, dir)
+		wantError(t, err, "cannot include a.iuml!part", 1)
+		if !errors.Is(err, security.ErrDenied) {
+			t.Errorf("expected denial for includesub, got %v", err)
+		}
+	})
+	t.Run("permitted include path after a denied directory", func(t *testing.T) {
+		// Files on the include path are opened by their canonical name.
+		allowed, err := filepath.EvalSymlinks(filepath.Join(dir, "diagrams"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		access := &security.Access{Config: security.Config{Profile: security.Internet, IncludePaths: []string{allowed}}}
+		res, err := preprocessBlock(t, src, access, dir)
+		wantLines(t, res, err, "@startuml", "Bob -> Carol : style", "@enduml")
+		_, err = preprocessBlock(t, "@startuml\n!include a.iuml\n@enduml\n", access, dir)
+		wantError(t, err, "cannot include a.iuml", 1)
+		if errors.Is(err, security.ErrDenied) {
+			t.Errorf("a miss in the permitted directory was reported as a denial")
+		}
 	})
 	t.Run("system paths are denied by default", func(t *testing.T) {
 		access := &security.Access{Config: security.Config{Profile: security.Legacy}}
@@ -384,9 +407,15 @@ func TestURLInclude(t *testing.T) {
 
 	_, err = preprocessBlock(t, "@startuml\n!include http://example.com/missing.iuml\n@enduml\n", access(security.Internet), "")
 	wantError(t, err, "Cannot open URL", 1)
+	if errors.Is(err, security.ErrDenied) {
+		t.Error("a 404 was reported as a denial")
+	}
 
 	_, err = preprocessBlock(t, "@startuml\n!include http://example.com/style.iuml\n@enduml\n", access(security.Sandbox), "")
 	wantError(t, err, "Cannot open URL", 1)
+	if !errors.Is(err, security.ErrDenied) {
+		t.Errorf("expected denial, got %v", err)
+	}
 }
 
 type mapThemes map[string]string

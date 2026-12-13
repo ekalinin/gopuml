@@ -118,8 +118,8 @@ type Block struct {
 	// Description is upstream's description, such as "(2 participants)" or
 	// "(Error)".
 	Description string
-	// Err is the syntax status: nil, a *SyntaxError, or an error matching
-	// ErrUnsupportedDiagram.
+	// Err is nil or matches ErrSyntax or ErrUnsupportedDiagram. A denied
+	// include also matches ErrAccessDenied. Use errors.As to get *SyntaxError.
 	Err error
 
 	b *engine.Block
@@ -190,7 +190,11 @@ func Inspect(ctx context.Context, source string, opts *Options) ([]*Block, error
 			if d.NotSupportedYet {
 				b.Err = &UnsupportedError{Line: d.Position() + 1, Message: d.Error.Message()}
 			} else {
-				b.Err = &SyntaxError{Line: d.Position() + 1, Message: d.Error.Message()}
+				se := &SyntaxError{Line: d.Position() + 1, Message: d.Error.Message()}
+				b.Err = se
+				if errors.Is(d.Cause, ErrAccessDenied) {
+					b.Err = &deniedIncludeError{se}
+				}
 			}
 		case *core.UnsupportedDiagram:
 			line := 1
@@ -216,9 +220,9 @@ func (b *Block) Encoded() string { return b.b.Encoded() }
 // Pages returns the number of pages of the diagram.
 func (b *Block) Pages() int { return b.b.Pages() }
 
-// Render draws one page of the block to w. A block with an error returns
-// its error (a *SyntaxError or an *UnsupportedError) together with the
-// error image, unless NoErrorImage is set.
+// Render draws one page of the block to w. It may write a diagnostic image
+// and return both its dimensions and an error. NoErrorImage suppresses
+// the image for a block with a parse error.
 func (b *Block) Render(ctx context.Context, w io.Writer, page int, opts *Options) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -261,8 +265,8 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opts *Options
 }
 
 // Render draws the diagram and page selected by opts.Diagram and opts.Page.
-// For a syntax error it returns the error image, unless opts.NoErrorImage
-// is set, together with the *SyntaxError.
+// Syntax and Graphviz errors can return a non-nil Result containing a
+// diagnostic image. NoErrorImage suppresses the image for syntax errors.
 func Render(ctx context.Context, source string, opts *Options) (*Result, error) {
 	blocks, err := Inspect(ctx, source, opts)
 	if err != nil {

@@ -273,6 +273,13 @@ func TestRealRenderStatuses(t *testing.T) {
 	r = do(t, srv, http.MethodPost, "/render", "application/json", `{"source":"Alice -> Bob\nfoo bar baz","options":["--svg"]}`)
 	checkStatus(t, r, http.StatusOK)
 	checkHeaders(t, r.header, map[string]string{"X-PlantUML-Diagram-Error-Line": "3"})
+
+	r = do(t, srv, http.MethodPost, "/svg", "text/plain", "!include style.iuml\nAlice -> Bob")
+	checkStatus(t, r, http.StatusBadRequest)
+	checkHeaders(t, r.header, map[string]string{
+		"X-PlantUML-Diagram-Error":      "cannot include style.iuml",
+		"X-PlantUML-Diagram-Error-Line": "2",
+	})
 }
 
 func TestRenderFailureReturns503(t *testing.T) {

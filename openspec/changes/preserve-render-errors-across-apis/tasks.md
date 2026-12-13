@@ -7,7 +7,7 @@
 
 - [x] 2.1 Compare PSystemDot and FileImageData with the direct exporter. Return typed missing, timeout and failure causes with images. Exercise empty output, write failure and cancellation, keeping the CLI streams and suppressed SVG test unchanged (design D1).
 - [x] 2.2 Test `POST /png` with the real renderer and the DOT input above. Require 503 with PNG bytes, 200 for `Alice -> Bob` and 400 for invalid raw source. Keep syntax errors on `POST /render` at 200. Check both WASM builds return `graphviz-failed` for the crash (design D1).
-- [ ] 2.3 Preserve the TIM denial through inspection and rendering, prioritize it in WASM, document concurrent image and error returns, and verify the line, classification and absence of resolved local paths (design D2).
+- [x] 2.3 Preserve the TIM denial through inspection and rendering, prioritize it in WASM, document concurrent image and error returns, and verify the line, classification and absence of resolved local paths (design D2).
 
 ## 3. Integration
 

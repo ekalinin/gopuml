@@ -182,6 +182,7 @@ func preprocessorError(res *tim.Result, err error) *core.ErrorDiagram {
 		Source: res.Lines,
 		Trace:  res.Debug,
 		Error:  core.ErrorUml{Type: core.SyntaxError, Error: message, Line: &last},
+		Cause:  err,
 	}
 }
 

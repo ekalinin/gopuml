@@ -207,4 +207,10 @@ func TestRenderGraphvizTimeout(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > 20*time.Second {
 		t.Errorf("dot was not stopped: the render took %s", elapsed)
 	}
+
+	const graph = "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"
+	res, err = Render(t.Context(), graph, &Options{Format: PNG, DotPath: dotPath, DotTimeout: 500 * time.Millisecond})
+	if !errors.Is(err, ErrGraphvizTimeout) || res == nil || res.Width != 181 || res.Height != 26 || len(res.Data) == 0 {
+		t.Errorf("expected a direct DOT timeout with its crash image, got %v, error %v", res != nil, err)
+	}
 }
