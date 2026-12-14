@@ -190,9 +190,15 @@ error. Check the result even when the error is non-nil. Use `errors.As` with
 `errors.Is(err, gopuml.ErrAccessDenied)`. A missing file in an allowed
 directory only reports a syntax error.
 
-`gopuml.Inspect` lists the blocks of a source, and `gopuml.Encode` and
-`gopuml.Decode` convert sources to and from the text of server URLs.
-Includes can be resolved from an `fs.FS` given in the options.
+`gopuml.Render` counts every block in `Result.Diagrams` and preprocesses
+the source through the selected block. Earlier definitions remain available
+to `!includedef`. Includes in later blocks are never read. Use
+`gopuml.Inspect` to preprocess and check all blocks, then `Block.Render`
+to draw a page. Both APIs can resolve includes from an `fs.FS` given in
+the options.
+
+`gopuml.Encode` and `gopuml.Decode` convert sources to and from the text
+of server URLs.
 
 ## HTTP server
 
