@@ -76,8 +76,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// jsResult is the result object of plantuml.render, with data as a
-// string.
+// jsResult holds text as a string and PNG bytes as base64.
 type jsResult struct {
 	Data        *string `json:"data"`
 	Width       int     `json:"width"`
@@ -103,7 +102,8 @@ for (const [name, value] of Object.entries(options?.files ?? {}))
   if (typeof value === 'object') options.files[name] = new Uint8Array(Buffer.from(value.base64, 'base64'));
 const plantuml = await load();
 const r = await plantuml.render(source, options);
-r.data = r.data === null ? null : new TextDecoder().decode(r.data);
+if (r.data !== null)
+  r.data = options?.format === 'png' ? Buffer.from(r.data).toString('base64') : new TextDecoder().decode(r.data);
 console.log(JSON.stringify(r));
 process.exit(0);
 `
@@ -376,6 +376,7 @@ func TestWasmHCLDiagram(t *testing.T) {
 }
 
 func TestWasmDotDiagram(t *testing.T) {
+	t.Setenv("GRAPHVIZ_DOT", "")
 	// Spec scenario "Dot diagram in WASM": in the SANDBOX profile, the SVG
 	// is upstream's suppressed-feature document, as in the native build.
 	src := "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"
@@ -384,8 +385,16 @@ func TestWasmDotDiagram(t *testing.T) {
 	if r.Data == nil || !strings.Contains(*r.Data, ">This feature has been suppressed</text>") {
 		t.Errorf("WASM result is not the suppressed-feature document: %+v", r)
 	}
+	native, err := gopuml.Render(t.Context(), src, &gopuml.Options{Format: gopuml.PNG, SecurityProfile: "SANDBOX"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	r = renderInNode(t, src, map[string]any{"format": "png"})
+	if r.Error != nil || r.Data == nil || *r.Data != base64.StdEncoding.EncodeToString(native.Data) || r.Width != native.Width || r.Height != native.Height {
+		t.Errorf("WASM PNG differs from native: error %+v, %dx%d", r.Error, r.Width, r.Height)
+	}
+	r = renderInNode(t, "@startdot\ndigraph G {\na ->\n}\n@enddot\n", map[string]any{"format": "png"})
 	if r.Error == nil || r.Error.Kind != "graphviz-failed" || r.Data == nil || r.Width != 181 || r.Height != 26 {
-		t.Errorf("WASM result without dot: %+v, error %+v", r, r.Error)
+		t.Errorf("WASM PNG for invalid DOT: error %+v, %dx%d", r.Error, r.Width, r.Height)
 	}
 }

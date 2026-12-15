@@ -29,9 +29,8 @@ type Engine interface {
 // Renderer writes a graph described in the DOT language in an output format
 // of dot, as dot diagrams do. Implementations must be safe for concurrent use.
 type Renderer interface {
-	// RenderFormat returns what `dot -T<format>` writes for the graph on
-	// its standard output and standard error, merged as upstream merges
-	// them.
+	// RenderFormat merges stdout and stderr as upstream does for dot.
+	// The built-in engine keeps diagnostics out of binary PNG output.
 	RenderFormat(ctx context.Context, src, format string) ([]byte, error)
 }
 

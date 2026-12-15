@@ -4,9 +4,11 @@
 package dot
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"image/png"
 	"regexp"
 	"strings"
 	"testing"
@@ -126,10 +128,27 @@ func TestGogvRenderFormat(t *testing.T) {
 	}
 }
 
+func TestGogvRenderPNG(t *testing.T) {
+	g := &Gogv{}
+	// The warning for 1b must not precede the PNG signature.
+	out, err := g.RenderFormat(t.Context(), "digraph G {\na -> 1b\n}\n", "png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := png.Decode(bytes.NewReader(out)); err != nil {
+		t.Fatal(err)
+	}
+	// A parse error after a complete graph must discard its partial output.
+	out, err = g.RenderFormat(t.Context(), "digraph G { a -> b }\ndigraph H { a -> }", "png")
+	if !errors.Is(err, ErrFailed) || len(out) != 0 {
+		t.Errorf("got %d bytes, error %v, want only a layout failure", len(out), err)
+	}
+}
+
 func TestGogvRenderFormatFailures(t *testing.T) {
-	_, err := (&Gogv{}).RenderFormat(t.Context(), "digraph G {\na -> b\n}\n", "png")
-	if fe, ok := errors.AsType[*FailureError](err); !ok || !strings.Contains(fe.Error(), `Format: "png" not recognized`) {
-		t.Errorf("png: error %v, want a *FailureError for the format", err)
+	_, err := (&Gogv{}).RenderFormat(t.Context(), testDotSource, "unknown")
+	if fe, ok := errors.AsType[*FailureError](err); !ok || !strings.Contains(fe.Error(), `Format: "unknown" not recognized`) {
+		t.Errorf("unknown format: error %v, want a *FailureError for the format", err)
 	}
 	_, err = (&Gogv{Render: func(context.Context, string, string) ([]byte, []gogv.Warning, error) { panic("boom") }}).RenderFormat(t.Context(), testDotSource, "svg")
 	if fe, ok := errors.AsType[*FailureError](err); !ok || !strings.Contains(fe.Error(), "panic: boom") {

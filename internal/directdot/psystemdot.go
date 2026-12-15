@@ -7,8 +7,10 @@
 package directdot
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image/png"
 	"io"
 	"strings"
 
@@ -93,6 +95,13 @@ func (d *PSystemDot) ExportDiagramContext(ctx context.Context, w io.Writer, _ in
 	}
 	if _, err := w.Write(out); err != nil {
 		return nil, err
+	}
+	if format == font.FormatPNG {
+		// A named dot can also write diagnostics. Pass those through
+		// unchanged and report dimensions only for a PNG.
+		if cfg, err := png.DecodeConfig(bytes.NewReader(out)); err == nil {
+			return export.NewImageDataSimple(cfg.Width, cfg.Height), nil
+		}
 	}
 	return export.ImageDataOK(), nil
 }

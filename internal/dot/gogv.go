@@ -73,9 +73,9 @@ func (g *Gogv) Layout(ctx context.Context, dot string) (svg []byte, err error) {
 	return nil, &FailureError{Path: gogvPath, ExitCode: -1, Err: err}
 }
 
-// RenderFormat lays the DOT source out with gogv and returns what gogv's dot
-// writes for -T<format> on stdout and stderr, merged as upstream merges them
-// for dot: a "Warning: " line for each warning, the output, then
+// RenderFormat returns the PNG bytes alone for binary output. For text
+// formats it merges stdout and stderr as upstream does for dot:
+// a "Warning: " line for each warning, the output, then
 // "Error: <stdin>: " and the message for a syntax error, which is not an
 // error of RenderFormat. The warnings about Graphviz features that gogv does
 // not support yet are dropped, as Graphviz does not give them. It returns a
@@ -83,6 +83,9 @@ func (g *Gogv) Layout(ctx context.Context, dot string) (svg []byte, err error) {
 // error when ctx is done, and a *FailureError when gogv fails, for example
 // for a format it does not write, or panics.
 func (g *Gogv) RenderFormat(ctx context.Context, src, format string) (out []byte, err error) {
+	if format == "png" {
+		return g.Output(ctx, src, format)
+	}
 	timeout := g.timeout()
 	lctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
