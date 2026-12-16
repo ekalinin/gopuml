@@ -15,12 +15,12 @@
 
 - [x] 3.1 Run the full comparison with the original exception list. Compare each case and format with the base report. Remove only confirmed passes for gogv#28 and gogv#46. Review other changed results, including the remaining unsupported styles in `dot-diagram/documentation-styles`, and correct outdated reasons. Leave references and tolerances intact (design D1).
 - [ ] 3.2 Run `make conformance REQUIRE=all GO_IN_IMAGE=1` on linux/amd64 and `make conformance REQUIRE=all` natively on arm64. Verify zero failures, no known differences that now pass and unchanged results for unrelated diagrams. Keep the resulting `conformance-report.md` (design D1).
-- [ ] 3.3 Run `make bench-compare BASE=<base>` on the implementation commit. Record time, bytes and allocations per type. Investigate any increase over 5% in median bytes or allocations per operation and pass the existing comparison (design D4).
-- [ ] 3.4 Build `make wasm site SITE_OUT=dist/gopuml` for base and candidate. Compare raw and gzip sizes for both modules and median cold first-edit latency on the same class diagram. Check all menu previews against the corresponding live SVGs and review differences from the base. Run `npm ci --ignore-scripts` and `npm test` in `tools/site/testdata/browser` and confirm no WASM fetch before focus (design D4).
-- [ ] 3.5 Document the PNG behavior, font coverage and verified corpus counts in `README.md`. Align the `site/index.html` format table with it while identifying the published build's limits. Keep historical notes and measurements intact. Run `TestLandingPage` and `TestReleaseNotes`, accounting for the old named-dot requirement in historical rows (design D4).
+- [x] 3.3 Run `make bench-compare BASE=<base>` on the implementation commit. Record time, bytes and allocations per type. Investigate any increase over 5% in median bytes or allocations per operation and pass the existing comparison (design D4).
+- [x] 3.4 Build `make wasm site SITE_OUT=dist/gopuml` for base and candidate. Compare raw and gzip sizes for both modules and median cold first-edit latency on the same class diagram. Check all menu previews against the corresponding live SVGs and review differences from the base. Run `npm ci --ignore-scripts` and `npm test` in `tools/site/testdata/browser` and confirm no WASM fetch before focus (design D4).
+- [x] 3.5 Document the PNG behavior, font coverage and verified corpus counts in `README.md`. Align the `site/index.html` format table with it while identifying the published build's limits. Keep historical notes and measurements intact. Run `TestLandingPage` and `TestReleaseNotes`, accounting for the old named-dot requirement in historical rows (design D4).
 
 ## 4. Integration
 
-- [ ] 4.1 Run `make lint test provenance wasm` and verify that the full suite, provenance checks and WASM build pass together (design D4).
+- [x] 4.1 Run `make lint test provenance wasm` and verify that the full suite, provenance checks and WASM build pass together (design D4).
 - [ ] 4.2 With user approval, push the isolated branch and open one PR with the case comparison and measured costs. Verify the `test`, `conformance` and `benchmark` jobs pass (design D4).
-- [ ] 4.3 Run `openspec validate upgrade-gogv --strict` and resolve any diagnostics (design D1).
+- [x] 4.3 Run `openspec validate upgrade-gogv --strict` and resolve any diagnostics (design D1).

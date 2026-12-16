@@ -378,6 +378,9 @@ func checkReleaseNotes(notes, readme string) error {
 			row := strings.ReplaceAll(line, " (needs `dot`)", "")
 			row = strings.ReplaceAll(row, "yes, in the `INTERNET_WITH_DOTSVG` and `INSECURE` profiles",
 				"yes, with `PLANTUML_SECURITY_PROFILE=INTERNET_WITH_DOTSVG` or `INSECURE`")
+			if strings.HasPrefix(row, "| Dot |") {
+				row = strings.Replace(row, "| with a named `dot` |", "| yes (gopuml v0.5.0 needs a named `dot`) |", 1)
+			}
 			row = strings.ReplaceAll(row, "| Use case, component and deployment |",
 				"| Use case, component, deployment and archimate |")
 			if !strings.Contains("\n"+table+"\n", "\n"+row+"\n") {
