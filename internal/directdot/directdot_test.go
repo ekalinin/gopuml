@@ -217,7 +217,26 @@ func TestDotSuppressedSVG(t *testing.T) {
 }
 
 func TestDotPNGWithoutNamedDot(t *testing.T) {
-	out, data := exportDotWithError(t, renderContext(t, "LEGACY", ""), graph, font.FormatPNG, dot.ErrFailed)
+	out, data := exportDot(t, renderContext(t, "SANDBOX", ""), graph, font.FormatPNG)
+	want, err := (&dot.Gogv{}).Output(t.Context(), "digraph G {\na -> b\n}\n", "png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(out, want) || data.Status() != 0 {
+		t.Errorf("got %d bytes, status %d, want the unmodified PNG from gogv", len(out), data.Status())
+	}
+	img, err := png.Decode(bytes.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := img.Bounds(); b.Dx() != 83 || b.Dy() != 155 || data.Width() != b.Dx() || data.Height() != b.Dy() {
+		t.Errorf("image bounds %v, reported %dx%d, want 83x155", b, data.Width(), data.Height())
+	}
+}
+
+func TestDotPNGFailure(t *testing.T) {
+	const src = "@startdot\ndigraph G {\na ->\n}\n@enddot\n"
+	out, data := exportDotWithError(t, renderContext(t, "LEGACY", ""), src, font.FormatPNG, dot.ErrFailed)
 	img, err := png.Decode(bytes.NewReader(out))
 	if err != nil {
 		t.Fatal(err)

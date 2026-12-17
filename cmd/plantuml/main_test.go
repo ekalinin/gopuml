@@ -233,30 +233,39 @@ func TestReleaseVersion(t *testing.T) {
 }
 
 func TestDotPNGWithoutDot(t *testing.T) {
-	// Spec dot-diagram "PNG without Graphviz": gogv does not write PNG, so
-	// the command line writes upstream's "GraphViz has crashed" image, 181
-	// by 26 pixels, and exits with 200.
 	t.Setenv("GRAPHVIZ_DOT", "")
-	dir := t.TempDir()
-	const src = "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"
-	write(t, dir, map[string]string{"d.puml": src})
-	code, stdout, stderr := run(t, dir, "", "-tpng", "d.puml")
-	if code != cli.ExitSomeErrors || stdout != "" || stderr != "Some diagram description contains errors\n" {
-		t.Errorf("file: exit %d, stdout %q, stderr %q, want %d and only the error summary", code, stdout, stderr, cli.ExitSomeErrors)
-	}
-	data, err := os.ReadFile(filepath.Join(dir, "d.png"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	img, err := png.Decode(bytes.NewReader(data))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := img.Bounds(); b.Dx() != 181 || b.Dy() != 26 {
-		t.Errorf("image of %dx%d, want the crash image of 181x26", b.Dx(), b.Dy())
-	}
-	code, stdout, stderr = run(t, dir, src, "-tpng", "-pipe")
-	if code != cli.ExitSomeErrors || stdout != string(data) || stderr != "" {
-		t.Errorf("pipe: exit %d, %d bytes, stderr %q, want the same error PNG and no stderr", code, len(stdout), stderr)
+	for _, tc := range []struct {
+		edge          string
+		width, height int
+		exit          int
+		stderr        string
+	}{
+		{"a -> b", 83, 155, 0, ""},
+		{"a ->", 181, 26, cli.ExitSomeErrors, "Some diagram description contains errors\n"},
+	} {
+		t.Run(tc.edge, func(t *testing.T) {
+			dir := t.TempDir()
+			src := "@startdot\ndigraph G {\n" + tc.edge + "\n}\n@enddot\n"
+			write(t, dir, map[string]string{"d.puml": src})
+			code, stdout, stderr := run(t, dir, "", "-tpng", "d.puml")
+			if code != tc.exit || stdout != "" || stderr != tc.stderr {
+				t.Errorf("file: exit %d, stdout %q, stderr %q, want %d, empty stdout and %q", code, stdout, stderr, tc.exit, tc.stderr)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, "d.png"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := png.Decode(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b := img.Bounds(); b.Dx() != tc.width || b.Dy() != tc.height {
+				t.Errorf("image of %dx%d, want %dx%d", b.Dx(), b.Dy(), tc.width, tc.height)
+			}
+			code, stdout, stderr = run(t, dir, src, "-tpng", "-pipe")
+			if code != tc.exit || stdout != string(data) || stderr != "" {
+				t.Errorf("pipe: exit %d, %d bytes, stderr %q, want %d, the same PNG and no stderr", code, len(stdout), stderr, tc.exit)
+			}
+		})
 	}
 }

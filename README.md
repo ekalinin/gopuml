@@ -52,7 +52,7 @@ supported diagram type apart from dot diagrams.
 | Timing | yes | yes | no |
 | Salt | yes | yes | no |
 | Chen EER | yes | yes | no |
-| Dot | yes, with `PLANTUML_SECURITY_PROFILE=INTERNET_WITH_DOTSVG` or `INSECURE` | with a named `dot` | no |
+| Dot | yes, with `PLANTUML_SECURITY_PROFILE=INTERNET_WITH_DOTSVG` or `INSECURE` | yes (gopuml v0.5.0 needs a named `dot`) | no |
 | JSON | yes | yes | no |
 | YAML | yes | yes | no |
 | HCL | yes | yes | no |
@@ -75,7 +75,7 @@ reported with an explicit
 
 Compatibility is measured against upstream PlantUML v1.2026.9 with a
 conformance suite of 1050 cases (upstream's Vega test corpus plus curated
-cases): every case passes, apart from 56 documented known differences
+cases). The current source passes 1003 cases, with 43 documented known differences
 (`testdata/conformance/known-differences.yaml`) and 4 cases of diagram types
 that are not supported yet. Most SVG outputs are byte-identical to upstream's,
 except the encoded source in `<?plantuml-src ...?>`, which uses a different
@@ -270,10 +270,15 @@ does: gogv, or the `dot` named by `--dot-path` or `GRAPHVIZ_DOT`. Their SVG
 needs the `INTERNET_WITH_DOTSVG` or `INSECURE` security profile
 (`PLANTUML_SECURITY_PROFILE`); in the other profiles, which include the
 defaults of the command line, the library, the server and the WebAssembly
-module, it is upstream's "This feature has been suppressed" notice. Their PNG
-needs a named `dot`, as gogv does not write PNG yet
-([ekalinin/gogv#33](https://github.com/ekalinin/gogv/issues/33)): without one,
-it is upstream's "GraphViz has crashed" image.
+module, it is upstream's "This feature has been suppressed" notice.
+
+Source builds use gogv v0.5.0 to draw `@startdot` PNGs in every security
+profile, including `SANDBOX` in WebAssembly. The built-in renderer draws at
+96 dpi with embedded Liberation fonts covering Basic Latin, Latin-1
+Supplement, Latin Extended-A, Greek and Cyrillic. Other characters occupy
+space but appear blank. A named `dot` still supplies its own `-Tpng` output.
+The gopuml v0.5.0 release bundles gogv v0.2.0 and requires a named `dot`
+for these PNGs.
 
 ## Conformance suite
 

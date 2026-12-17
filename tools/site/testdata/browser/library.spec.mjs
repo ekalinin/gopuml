@@ -49,18 +49,28 @@ test('the inventory contains exactly the redistributable data files', async () =
   }
 });
 
-test('both builds return the DOT crash PNG and its error', async ({ page }) => {
-  const source = '@startdot\ndigraph G {\na -> b\n}\n@enddot\n';
-  const standalone = await (await load()).render(source, { format: 'png' });
-  expect(standalone).toMatchObject({ error: { kind: 'graphviz-failed' }, width: 181, height: 26 });
+test('both builds render DOT PNGs and report malformed DOT', async ({ page }) => {
+  const standalone = await load();
   await page.goto('./');
-  const result = await page.evaluate(async source => {
-    const renderer = await (await import('./wasm/plantuml.mjs')).load();
-    const { data, error, width, height } = await renderer.render(source, { format: 'png' });
-    return { data: Array.from(data), error, width, height };
-  }, source);
-  expect(result).toMatchObject({ error: { kind: 'graphviz-failed' }, width: 181, height: 26 });
-  expect(Buffer.from(result.data)).toEqual(Buffer.from(standalone.data));
+  for (const [edge, expected] of [
+    ['a -> b', { error: null, width: 83, height: 155 }],
+    ['"Москва" -> "Казань"', { error: null }],
+    ['a ->', { error: { kind: 'graphviz-failed' }, width: 181, height: 26 }],
+  ]) {
+    const source = `@startdot\ndigraph G {\n${edge}\n}\n@enddot\n`;
+    const offline = await standalone.render(source, { format: 'png' });
+    expect(offline).toMatchObject(expected);
+    const result = await page.evaluate(async source => {
+      const renderer = await (await import('./wasm/plantuml.mjs')).load();
+      const { data, error, width, height } = await renderer.render(source, { format: 'png' });
+      const image = await createImageBitmap(new Blob([data], { type: 'image/png' }));
+      return { data: Array.from(data), error, width, height, pixels: [image.width, image.height] };
+    }, source);
+    expect(result).toMatchObject(expected);
+    expect(result.pixels).toEqual([result.width, result.height]);
+    expect(result.pixels).toEqual([offline.width, offline.height]);
+    expect(Buffer.from(result.data)).toEqual(Buffer.from(offline.data));
+  }
 });
 
 test('all static and live examples match standalone SVGs', async ({ page }) => {

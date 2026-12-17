@@ -57,20 +57,22 @@ func TestRenderMissingGraphviz(t *testing.T) {
 	}
 
 	t.Setenv("GRAPHVIZ_DOT", "")
-	const src = "@startdot\ndigraph G {\na -> b\n}\n@enddot\n"
 	for _, tc := range []struct {
+		edge string
 		path string
 		want error
 	}{
-		{"/nonexistent/graphviz/dot", ErrGraphvizNotFound},
-		{"", ErrGraphvizFailed},
+		{"a -> b", "/nonexistent/graphviz/dot", ErrGraphvizNotFound},
+		{"a -> b", "", nil},
+		{"a ->", "", ErrGraphvizFailed},
 	} {
+		src := "@startdot\ndigraph G {\n" + tc.edge + "\n}\n@enddot\n"
 		res, err := Render(t.Context(), src, &Options{Format: PNG, DotPath: tc.path})
 		if !errors.Is(err, tc.want) {
-			t.Errorf("dot %q: error %v, want %v", tc.path, err, tc.want)
+			t.Errorf("%s, dot %q: error %v, want %v", tc.edge, tc.path, err, tc.want)
 		}
 		if res == nil || res.Width == 0 || res.Height == 0 {
-			t.Fatalf("dot %q: missing error image", tc.path)
+			t.Fatalf("%s, dot %q: missing image or dimensions", tc.edge, tc.path)
 		}
 		img, err := png.Decode(bytes.NewReader(res.Data))
 		if err != nil || img.Bounds().Dx() != res.Width || img.Bounds().Dy() != res.Height {
