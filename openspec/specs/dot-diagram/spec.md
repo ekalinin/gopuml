@@ -70,7 +70,7 @@ In the `INSECURE` and `INTERNET_WITH_DOTSVG` security profiles, the SVG of a dot
 
 ### Requirement: Layout engine of dot diagrams
 
-The system SHALL lay dot diagrams out with the layout engine of the render: the built-in engine (gogv), or the `dot` named by the caller or by `GRAPHVIZ_DOT`, which SHALL run with `-T<format>` and the DOT source on its standard input. As upstream merges the standard error of `dot` into its output, the output SHALL be what the layout engine writes on its standard output and standard error, even when it is not an SVG document, and the diagram SHALL NOT report an error for it, as upstream does. With the built-in engine, the output SHALL hold the warnings that Graphviz writes for the same DOT source, each as a `Warning: <text>` line before the document, and the error of invalid DOT as an `Error: <stdin>: <message>` line, worded as Graphviz words them. The built-in engine's warnings about Graphviz features that it does not support yet SHALL NOT be written.
+The system SHALL use the built-in engine unless the caller or `GRAPHVIZ_DOT` names a `dot`. A named `dot` SHALL receive the source on stdin with `-T<format>` and return merged stdout and stderr, as upstream does. For SVG the built-in engine SHALL preserve Graphviz wording, prefix warnings with `Warning: ` before the document, report invalid DOT as `Error: <stdin>: <message>` and suppress warnings about unsupported features. Such messages alone SHALL NOT cause a render error.
 
 #### Scenario: Laid out by the built-in engine
 
@@ -99,12 +99,16 @@ The system SHALL lay dot diagrams out with the layout engine of the render: the 
 
 ### Requirement: PNG of dot diagrams
 
-The PNG of a dot diagram SHALL NOT depend on the security profile. With a named `dot`, the PNG SHALL be the output of that `dot` for `-Tpng`, written unchanged. The built-in engine does not write PNG, so without a named `dot` the PNG SHALL be upstream's error image with the text `GraphViz has crashed`, without source metadata and with an error status, as upstream draws it when its Graphviz has no PNG renderer.
+The PNG of a dot diagram SHALL be independent of the security profile and contain no added source metadata, as upstream does. A named `dot` SHALL supply its `-Tpng` output unchanged. Without a named `dot` the system SHALL render valid graphs as PNG, without adding diagnostic text to the bytes. Reported dimensions SHALL match the built-in image. Built-in PNG failures SHALL retain the crash image and layout error. Caller cancellation SHALL propagate as cancellation.
 
 #### Scenario: PNG without Graphviz
 
 - **WHEN** no `dot` is named and a `@startdot` block that contains `digraph G {`, `a -> b` and `}` is rendered as PNG
-- **THEN** the PNG shows `GraphViz has crashed`, and the command line writes it and exits with status 200
+- **THEN** the PNG shows `a` above `b` with an arrow from `a` to `b`, and the command line writes it and exits with status 0
+- **AND** the Go API and both WASM builds return the PNG and its pixel dimensions without an error, including under `SANDBOX`
+- **AND** HTTP `POST /png` returns status 200, `image/png` and the same dimensions in its diagram headers
+- **AND** replacing `a -> b` with `a -> 1b` still produces a decodable PNG starting at the first byte despite the warning
+- **AND** replacing `a -> b` with the incomplete edge `a ->` produces the `GraphViz has crashed` image, CLI exit 200, HTTP 503 and a layout failure in Go and JavaScript
 
 #### Scenario: PNG with the named dot
 
