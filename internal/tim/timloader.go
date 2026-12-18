@@ -30,14 +30,24 @@ func newTimLoader(pathSystem *PathSystem, defines *Defines, definitionsContainer
 	return l
 }
 
-func (l *timLoader) load(list []text.StringLocated) {
-	if err := l.execute(list); err != nil {
-		e, _ := err.(*EaterException)
+func (l *timLoader) load(list []text.StringLocated) error {
+	err := l.execute(list)
+	// An interrupted read can look like an ordinary include failure.
+	// Only cancellation of the caller takes precedence over that diagnostic.
+	if cause := l.context.fa.ctx.Err(); cause != nil {
+		return cause
+	}
+	if err != nil {
+		e, ok := err.(*EaterException)
+		if !ok {
+			return err
+		}
 		l.context.resultList = append(l.context.resultList, withErrorPreprocessor(e.Location, e.Message))
 		l.changeLastLine(e.Message)
 		l.preprocessorError = e
 	}
 	l.resultList = l.context.resultList
+	return nil
 }
 
 // execute runs the lines. Upstream lets a runtime exception raised outside

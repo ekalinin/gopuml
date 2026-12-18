@@ -166,7 +166,7 @@ func parseBlocks(ctx context.Context, rc *core.RenderContext, src Source, blocks
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		res, err := tim.PreprocessWith(rc, access, blk.Lines, tim.Options{Definitions: defs, Defines: env.CloneMe(),
+		res, err := tim.PreprocessContext(ctx, rc, access, blk.Lines, tim.Options{Definitions: defs, Defines: env.CloneMe(),
 			Themes: themes.Bundled})
 		if res == nil {
 			return nil, err
@@ -185,6 +185,9 @@ func parseBlocks(ctx context.Context, rc *core.RenderContext, src Source, blocks
 				brc.PreprocOptions, brc.PreprocWarnings = res.Artifact.Options(), res.Artifact.Warnings()
 			}
 			b.Diagram = core.CreateDiagram(brc, res.Lines, blk.Lines, Factories)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		out = append(out, b)
 	}

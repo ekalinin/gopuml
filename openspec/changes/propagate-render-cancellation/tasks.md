@@ -1,7 +1,7 @@
 ## 1. Cancellation in the preprocessor
 
-- [ ] 1.1 Extend `TestRenderCancelledContext` using a controlled URL include, cancel after the read begins and assert the request context ends and `errors.Is(err, context.Canceled)` holds (design D1).
-- [ ] 1.2 Pass the operation context through TIM and test a long finite `!while` with a deadline. Require early exit with `context.DeadlineExceeded`. Check that a profile-only timeout and an ordinary missing include retain their diagnostics (design D1).
+- [x] 1.1 Extend `TestRenderCancelledContext` using a controlled URL include, cancel after the read begins and assert the request context ends and `errors.Is(err, context.Canceled)` holds (design D1).
+- [x] 1.2 Pass the operation context through TIM and test a long finite `!while` with a deadline. Require early exit with `context.DeadlineExceeded`. Check that a profile-only timeout and an ordinary missing include retain their diagnostics (design D1).
 
 ## 2. Nested work and HTTP
 

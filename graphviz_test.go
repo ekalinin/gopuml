@@ -10,10 +10,13 @@ import (
 	"fmt"
 	"image/png"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -120,6 +123,37 @@ func TestNamedDotLaysOutGraph(t *testing.T) {
 }
 
 func TestRenderCancelledContext(t *testing.T) {
+	// A plain include is fetched once to look for a diagram and again
+	// to read the file. Both requests must honor the render context.
+	for _, stopAt := range []int32{1, 2} {
+		t.Run(fmt.Sprintf("URL include request %d", stopAt), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if n := calls.Add(1); n < stopAt {
+					fmt.Fprintln(w, "Bob -> Carol")
+					return
+				} else if n > stopAt {
+					t.Error("retried the include after cancellation")
+					return
+				}
+				cancel()
+				select {
+				case <-r.Context().Done():
+				case <-time.After(3 * time.Second):
+					t.Error("the include request outlived the render context")
+				}
+			}))
+			defer server.Close()
+			src := "@startuml\n!include " + server.URL + "/style.iuml\nAlice -> Bob\n@enduml\n"
+			res, err := Render(ctx, src, &Options{SecurityProfile: "INSECURE"})
+			if !errors.Is(err, context.Canceled) || res != nil || calls.Load() != stopAt {
+				t.Fatalf("include: error %v, result %v, requests %d", err, res != nil, calls.Load())
+			}
+		})
+	}
+
 	// Spec library-api "Cancelled context": dot is stopped and the render
 	// returns the context error.
 	marker := filepath.Join(t.TempDir(), "started")

@@ -11,7 +11,6 @@
 package tim
 
 import (
-	"context"
 	"regexp"
 	"strings"
 
@@ -289,7 +288,7 @@ func (c *TContext) newReadLineFromURL(url string, s text.StringLocated) core.Rea
 
 // getReaderInclude is PreprocessorUtils.getReaderInclude.
 func (c *TContext) getReaderInclude(url string, s text.StringLocated) (core.ReadLine, error) {
-	data, err := c.fa.access.ReadURL(context.Background(), url)
+	data, err := c.fa.access.ReadURL(c.fa.ctx, url)
 	if err != nil || data == nil {
 		return nil, newIncludeException("Cannot open URL", s, err)
 	}

@@ -9,6 +9,7 @@
 package security
 
 import (
+	"context"
 	"net"
 	"net/url"
 	"os"
@@ -188,7 +189,7 @@ func cleanURL(s string) string {
 }
 
 // URLOK reports whether the URL may be read.
-func (c *Config) URLOK(raw string) bool {
+func (c *Config) URLOK(ctx context.Context, raw string) bool {
 	if c.Profile == Sandbox {
 		return false
 	}
@@ -202,11 +203,11 @@ func (c *Config) URLOK(raw string) bool {
 	}
 	switch c.Profile {
 	case Legacy:
-		return !c.urlForbidden(full)
+		return !c.urlForbidden(ctx, full)
 	case Insecure:
 		return true
 	case Internet, InternetWithDotSVG:
-		if c.urlForbidden(full) {
+		if c.urlForbidden(ctx, full) {
 			return false
 		}
 		u, err := url.Parse(raw)
@@ -227,7 +228,7 @@ var (
 )
 
 // urlForbidden is upstream's URLCheck.isURLforbidden.
-func (c *Config) urlForbidden(full string) bool {
+func (c *Config) urlForbidden(ctx context.Context, full string) bool {
 	switch {
 	case strings.Contains(full, "@"),
 		!strings.HasPrefix(full, "https://") && !strings.HasPrefix(full, "http://"),
@@ -248,7 +249,9 @@ func (c *Config) urlForbidden(full string) bool {
 		}
 		lookup := c.LookupIP
 		if lookup == nil {
-			lookup = net.LookupIP
+			lookup = func(host string) ([]net.IP, error) {
+				return net.DefaultResolver.LookupIP(ctx, "ip", host)
+			}
 		}
 		ips, err := lookup(host)
 		if err != nil || len(ips) == 0 {

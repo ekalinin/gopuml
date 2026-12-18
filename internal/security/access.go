@@ -57,7 +57,13 @@ func (a *Access) ReadFile(absPath string) ([]byte, error) {
 
 // ReadURL fetches a URL within the profile's timeout.
 func (a *Access) ReadURL(ctx context.Context, url string) ([]byte, error) {
-	if !a.Config.URLOK(url) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !a.Config.URLOK(ctx, url) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("%w: %s", ErrDenied, url)
 	}
 	ctx, cancel := context.WithTimeout(ctx, a.Config.Profile.Timeout())

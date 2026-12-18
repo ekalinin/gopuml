@@ -154,7 +154,7 @@ func (c *TContext) fromJSON(memory TMemory, name string, location *text.LineLoca
 
 func (c *TContext) buildCodeIterator(memory TMemory, body []text.StringLocated) codeIterator {
 	logs := &c.debug
-	var it codeIterator = newCodeIteratorImpl(body)
+	var it codeIterator = newCodeIteratorImpl(c.fa.ctx, body)
 	it = &codeIteratorLongComment{abstractCodeIterator{it}, c, logs}
 	it = &codeIteratorShortComment{abstractCodeIterator{it}, c, logs}
 	it = &codeIteratorInnerComment{abstractCodeIterator{it}}
