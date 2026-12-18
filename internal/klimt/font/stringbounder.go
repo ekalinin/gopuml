@@ -10,6 +10,7 @@
 package font
 
 import (
+	"context"
 	"strings"
 )
 
@@ -22,6 +23,8 @@ type Dimension struct {
 
 // StringBounder measures text for one output format.
 type StringBounder interface {
+	// Context is the operation measuring and drawing this output.
+	Context() context.Context
 	// MatchesProperty reports whether the bounder has a property such as
 	// "SVG".
 	MatchesProperty(propertyName string) bool
@@ -33,9 +36,25 @@ type StringBounder interface {
 	FileFormat() FileFormat
 }
 
+// RenderOperation is shared by the measurers of one export. A layout can
+// retain a measurer, so the exporter clears Context when it returns.
+type RenderOperation struct {
+	Context context.Context
+}
+
 // StringBounderDefaults provides the default methods of upstream's
 // StringBounder interface. Embed it in a StringBounder implementation.
-type StringBounderDefaults struct{}
+type StringBounderDefaults struct {
+	Operation *RenderOperation
+}
+
+// Context returns the export context. Standalone measurements have no deadline.
+func (d StringBounderDefaults) Context() context.Context {
+	if d.Operation == nil || d.Operation.Context == nil {
+		return context.Background()
+	}
+	return d.Operation.Context
+}
 
 // MatchesProperty reports false.
 func (StringBounderDefaults) MatchesProperty(propertyName string) bool { return false }
@@ -60,6 +79,7 @@ var NoHack SvgCharSizeHack = noHack{}
 // StringBounderSvg measures text for SVG output, as Java2D does, with the
 // embedded metrics.
 type StringBounderSvg struct {
+	StringBounderDefaults
 	charSizeHack SvgCharSizeHack
 }
 

@@ -28,6 +28,7 @@ import (
 // Files are absolute paths: in the operating system when the Access has no
 // FS, else slash paths inside the FS.
 type fileAccess struct {
+	ctx    context.Context
 	access *security.Access
 }
 
@@ -101,7 +102,7 @@ func (fa *fileAccess) launchDir() string {
 // openURL is SURL.openStream: the content, or nil when the profile denies
 // the URL or the fetch fails.
 func (fa *fileAccess) openURL(u string) []byte {
-	data, err := fa.access.ReadURL(context.Background(), u)
+	data, err := fa.access.ReadURL(fa.ctx, u)
 	if err != nil {
 		return nil
 	}

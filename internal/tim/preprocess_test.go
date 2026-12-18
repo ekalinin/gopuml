@@ -19,6 +19,8 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
+	"time"
 
 	"github.com/ekalinin/gopuml/internal/core"
 	"github.com/ekalinin/gopuml/internal/security"
@@ -378,6 +380,49 @@ func clientTo(server *httptest.Server) *http.Client {
 			return (&net.Dialer{}).DialContext(ctx, network, addr)
 		},
 	}}
+}
+
+func TestWhileDeadline(t *testing.T) {
+	const src = "@startuml\n!$i = 0\n!while $i < 900\n!$i = $i + 1\nA : %now()\n!endwhile\n@enduml\n"
+	lines := core.BuildBlocks(src, "string", nil)[0].Lines
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+		calls := 0
+		opts := Options{Now: func() time.Time {
+			calls++
+			// Advance the test clock past the deadline in the loop body.
+			time.Sleep(2 * time.Second)
+			return time.Now()
+		}}
+		res, err := PreprocessContext(ctx, core.NewRenderContext(), nil, lines, opts)
+		if !errors.Is(err, context.DeadlineExceeded) || res != nil || calls != 1 {
+			t.Fatalf("error %v, result %v, iterations %d", err, res != nil, calls)
+		}
+	})
+}
+
+type waitForTimeout struct{}
+
+func (waitForTimeout) RoundTrip(r *http.Request) (*http.Response, error) {
+	<-r.Context().Done()
+	return nil, r.Context().Err()
+}
+
+func TestIncludeProfileTimeout(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		access := &security.Access{
+			Config: security.Config{Profile: security.Internet, LookupIP: fakeResolver},
+			HTTP:   &http.Client{Transport: waitForTimeout{}},
+		}
+		src := "@startuml\n!include http://example.com/style.iuml\n@enduml\n"
+		lines := core.BuildBlocks(src, "string", nil)[0].Lines
+		res, err := PreprocessContext(t.Context(), core.NewRenderContext(), access, lines, Options{})
+		wantError(t, err, "Cannot open URL", 1)
+		if res == nil || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("profile timeout escaped as a caller deadline: %v", err)
+		}
+	})
 }
 
 func TestURLInclude(t *testing.T) {

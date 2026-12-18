@@ -166,7 +166,7 @@ func parseBlocks(ctx context.Context, rc *core.RenderContext, src Source, blocks
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		res, err := tim.PreprocessWith(rc, access, blk.Lines, tim.Options{Definitions: defs, Defines: env.CloneMe(),
+		res, err := tim.PreprocessContext(ctx, rc, access, blk.Lines, tim.Options{Definitions: defs, Defines: env.CloneMe(),
 			Themes: themes.Bundled})
 		if res == nil {
 			return nil, err
@@ -185,6 +185,9 @@ func parseBlocks(ctx context.Context, rc *core.RenderContext, src Source, blocks
 				brc.PreprocOptions, brc.PreprocWarnings = res.Artifact.Options(), res.Artifact.Warnings()
 			}
 			b.Diagram = core.CreateDiagram(brc, res.Lines, blk.Lines, Factories)
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
 		out = append(out, b)
 	}
@@ -274,12 +277,21 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 	if err := ctx.Err(); err != nil {
 		return ImageData{}, err
 	}
+	fo, release := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata).WithContext(ctx)
+	defer release()
+	if opt.DarkMode {
+		fo = fo.WithColorMapper(color.DarkModeMapper)
+	}
+	data, err := b.render(ctx, w, page, fo)
+	if cause := ctx.Err(); cause != nil {
+		return ImageData{}, cause
+	}
+	return data, err
+}
+
+func (b *Block) render(ctx context.Context, w io.Writer, page int, fo export.FileFormatOption) (ImageData, error) {
 	// Error, unsupported and welcome images.
 	if errdiagram.Handles(b.Diagram) {
-		fo := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata)
-		if opt.DarkMode {
-			fo = fo.WithColorMapper(color.DarkModeMapper)
-		}
 		data, err := errdiagram.Export(w, b.Diagram, errdiagram.Source{Data: b.Data, Raw: b.Raw}, fo)
 		if err != nil {
 			return ImageData{}, err
@@ -288,22 +300,19 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 	}
 	// Only sequence, gantt and WBS diagrams have the text formats in this
 	// release. Dot diagrams are not typed diagrams, as upstream's.
-	if opt.Format == font.FormatATXT || opt.Format == font.FormatUTXT {
+	format := fo.FileFormat()
+	if format == font.FormatATXT || format == font.FormatUTXT {
 		if d, ok := b.Diagram.(core.TypedDiagram); ok && d.DiagramType() != core.Sequence &&
 			d.DiagramType() != core.Gantt && d.DiagramType() != core.WBS {
-			return ImageData{}, &UnsupportedFormatError{Format: opt.Format, Type: d.DiagramType()}
+			return ImageData{}, &UnsupportedFormatError{Format: format, Type: d.DiagramType()}
 		}
 		if _, ok := b.Diagram.(*directdot.PSystemDot); ok {
-			return ImageData{}, &UnsupportedFormatError{Format: opt.Format, Type: core.Dot}
+			return ImageData{}, &UnsupportedFormatError{Format: format, Type: core.Dot}
 		}
 	}
 	// Diagrams that draw themselves; an output format they do not support
 	// yet is reported as not drawable.
 	if d, ok := b.Diagram.(DrawableDiagram); ok {
-		fo := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata)
-		if opt.DarkMode {
-			fo = fo.WithColorMapper(color.DarkModeMapper)
-		}
 		var data export.ImageData
 		var err error
 		if dc, ok := d.(ContextDrawableDiagram); ok {

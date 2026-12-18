@@ -154,6 +154,28 @@ func TestRenderMatchesInspectedBlock(t *testing.T) {
 	}
 }
 
+type cancelWriter struct{ cancel context.CancelFunc }
+
+func (w cancelWriter) Write(p []byte) (int, error) {
+	w.cancel()
+	return len(p), nil
+}
+
+func TestBlockCancelledDuringWrite(t *testing.T) {
+	for _, src := range []string{seqSource, "@startuml\nAlice -> Bob\nfoo bar baz\n@enduml\n", "@startuml\n@enduml\n"} {
+		blocks, err := Inspect(t.Context(), src, nil)
+		if err != nil || len(blocks) != 1 {
+			t.Fatalf("inspect: %d blocks, error %v", len(blocks), err)
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		res, err := blocks[0].Render(ctx, cancelWriter{cancel}, 0, nil)
+		cancel()
+		if !errors.Is(err, context.Canceled) || res != nil {
+			t.Errorf("%q: result %v, error %v", src, res, err)
+		}
+	}
+}
+
 func TestRenderSyntaxErrorDetails(t *testing.T) {
 	// Spec scenario "Syntax error details".
 	src := "@startuml\nAlice -> Bob\nfoo bar baz\n@enduml\n"

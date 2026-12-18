@@ -6,16 +6,21 @@ package gopuml
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"image/png"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/ekalinin/gogv"
 )
@@ -28,6 +33,14 @@ const classSource = "@startuml\nclass A\nclass B\nA --> B\n@enduml\n"
 const gogvDotEnv = "GOPUML_TEST_GOGV_DOT"
 
 func TestMain(m *testing.M) {
+	// The nested layout test observes the start and termination of its
+	// dot process through the lifetime of this connection.
+	if url := os.Getenv("GOPUML_TEST_WAIT_DOT"); url != "" {
+		if resp, err := http.Get(url); err == nil {
+			resp.Body.Close()
+		}
+		os.Exit(1)
+	}
 	if os.Getenv(gogvDotEnv) != "" {
 		src, err := io.ReadAll(os.Stdin)
 		if err == nil {
@@ -120,6 +133,37 @@ func TestNamedDotLaysOutGraph(t *testing.T) {
 }
 
 func TestRenderCancelledContext(t *testing.T) {
+	// A plain include is fetched once to look for a diagram and again
+	// to read the file. Both requests must honor the render context.
+	for _, stopAt := range []int32{1, 2} {
+		t.Run(fmt.Sprintf("URL include request %d", stopAt), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if n := calls.Add(1); n < stopAt {
+					fmt.Fprintln(w, "Bob -> Carol")
+					return
+				} else if n > stopAt {
+					t.Error("retried the include after cancellation")
+					return
+				}
+				cancel()
+				select {
+				case <-r.Context().Done():
+				case <-time.After(3 * time.Second):
+					t.Error("the include request outlived the render context")
+				}
+			}))
+			defer server.Close()
+			src := "@startuml\n!include " + server.URL + "/style.iuml\nAlice -> Bob\n@enduml\n"
+			res, err := Render(ctx, src, &Options{SecurityProfile: "INSECURE"})
+			if !errors.Is(err, context.Canceled) || res != nil || calls.Load() != stopAt {
+				t.Fatalf("include: error %v, result %v, requests %d", err, res != nil, calls.Load())
+			}
+		})
+	}
+
 	// Spec library-api "Cancelled context": dot is stopped and the render
 	// returns the context error.
 	marker := filepath.Join(t.TempDir(), "started")
@@ -171,6 +215,104 @@ func TestRenderCancelledContext(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {
 		t.Errorf("the built-in layout was not stopped: the render took %s", elapsed)
+	}
+}
+
+func TestEmbeddedRenderContext(t *testing.T) {
+	const src = "@startuml\nAlice -> Bob\nnote right\n{{\nclass Nested\nNested --> Other\n}}\nend note\n@enduml\n"
+	inspect := func(t *testing.T, source string) *Block {
+		t.Helper()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		blocks, err := Inspect(ctx, source, nil)
+		if err != nil || len(blocks) != 1 {
+			t.Fatalf("inspect: %d blocks, error %v", len(blocks), err)
+		}
+		return blocks[0]
+	}
+	t.Setenv("GRAPHVIZ_DOT", "")
+	var buf bytes.Buffer
+	if _, err := inspect(t, src).Render(t.Context(), &buf, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, data, _ := strings.Cut(buf.String(), "data:image/svg+xml;base64,")
+	encoded, _, _ := strings.Cut(data, `"`)
+	svg, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || !bytes.Contains(svg, []byte(">Nested</text>")) {
+		t.Fatalf("missing nested class after Inspect ended: %v, %.200s", err, svg)
+	}
+
+	cancelLayout := func(t *testing.T, block *Block, format Format) {
+		t.Helper()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			cancel()
+			select {
+			case <-r.Context().Done():
+			case <-time.After(3 * time.Second):
+				t.Error("nested dot process still running after cancellation")
+			}
+		}))
+		defer server.Close()
+		path := fakeDot(t, "cat >/dev/null\nGOPUML_TEST_WAIT_DOT="+server.URL+" exec '"+os.Args[0]+"'")
+		t.Setenv("GRAPHVIZ_DOT", path)
+		var out bytes.Buffer
+		res, err := block.Render(ctx, &out, 0, &Options{Format: format})
+		if !errors.Is(err, context.Canceled) || res != nil || out.Len() != 0 {
+			t.Fatalf("cancelled nested layout: error %v, result %v, wrote %d bytes", err, res, out.Len())
+		}
+	}
+	for _, format := range []Format{SVG, PNG, TXT, UTXT} {
+		t.Run(format.String(), func(t *testing.T) {
+			cancelLayout(t, inspect(t, src), format)
+		})
+	}
+
+	t.Run("swimlanes", func(t *testing.T) {
+		const activity = "@startuml\n|A|\nstart\n:{{\nclass Nested\nNested --> Other\n}};\n|B|\n:Done;\nstop\n@enduml\n"
+		block := inspect(t, activity)
+		cancelLayout(t, block, SVG)
+		// Use the same built-in layout for the retry and the fresh render.
+		t.Setenv("GRAPHVIZ_DOT", "")
+		var retry bytes.Buffer
+		got, err := block.Render(t.Context(), &retry, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := Render(t.Context(), activity, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(retry.Bytes(), want.Data) {
+			t.Errorf("swimlanes after cancellation: %dx%d, fresh render %dx%d", got.Width, got.Height, want.Width, want.Height)
+		}
+	})
+}
+
+func TestCompositeStateReleasesRenderContext(t *testing.T) {
+	t.Setenv("GRAPHVIZ_DOT", "")
+	const src = "@startuml\nstate Active {\n[*] --> Running\nRunning --> [*]\n}\n[*] --> Active\nActive --> [*]\n@enduml\n"
+	type key struct{}
+	for _, format := range []Format{SVG, PNG} {
+		t.Run(format.String(), func(t *testing.T) {
+			blocks, err := Inspect(t.Context(), src, nil)
+			if err != nil || len(blocks) != 1 {
+				t.Fatalf("inspect: %d blocks, error %v", len(blocks), err)
+			}
+			value := new([4096]byte)
+			ref := weak.Make(value)
+			ctx := context.WithValue(t.Context(), key{}, value)
+			if _, err := blocks[0].Render(ctx, io.Discard, 0, &Options{Format: format}); err != nil {
+				t.Fatal(err)
+			}
+			runtime.GC()
+			runtime.GC()
+			if ref.Value() != nil {
+				t.Error("cached state layout retained the render context")
+			}
+			runtime.KeepAlive(blocks)
+		})
 	}
 }
 

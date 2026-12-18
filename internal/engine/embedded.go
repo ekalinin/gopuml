@@ -22,8 +22,8 @@ func withEmbeddedDiagrams(rc *core.RenderContext) *core.RenderContext {
 		return rc
 	}
 	out := rc.Clone()
-	out.EmbeddedDiagram = func(lines []string, previous map[string]string, svg bool) ([]byte, error) {
-		return renderEmbedded(out, lines, previous, svg)
+	out.EmbeddedDiagram = func(ctx context.Context, lines []string, previous map[string]string, svg bool) ([]byte, error) {
+		return renderEmbedded(ctx, out, lines, previous, svg)
 	}
 	return out
 }
@@ -34,14 +34,16 @@ func withEmbeddedDiagrams(rc *core.RenderContext) *core.RenderContext {
 // Defines.createEmpty()), drawn with the skinparam values of the
 // embedding diagram (Previous), as SVG or PNG. A layout error comes with
 // the image that shows it, which is returned.
-func renderEmbedded(rc *core.RenderContext, lines []string, previous map[string]string, svg bool) ([]byte,
-	error) {
+func renderEmbedded(ctx context.Context, rc *core.RenderContext, lines []string, previous map[string]string, svg bool) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	nested := rc.Clone()
 	nested.Defines = map[string]string{}
 	nested.Config = nil
 	nested.Pragmas = map[string]string{}
 	nested.Previous = maps.Clone(previous)
-	blocks, err := Parse(context.Background(), nested, Source{Text: strings.Join(lines, "\n")})
+	blocks, err := Parse(ctx, nested, Source{Text: strings.Join(lines, "\n")})
 	if err != nil {
 		return nil, err
 	}
@@ -53,7 +55,10 @@ func renderEmbedded(rc *core.RenderContext, lines []string, previous map[string]
 		format = font.FormatSVG
 	}
 	var buf bytes.Buffer
-	_, err = blocks[0].Render(context.Background(), &buf, 0, Options{Format: format})
+	_, err = blocks[0].Render(ctx, &buf, 0, Options{Format: format})
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if buf.Len() > 0 {
 		return buf.Bytes(), nil
 	}

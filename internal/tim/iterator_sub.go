@@ -50,7 +50,7 @@ func (it *codeIteratorSub) peek() (*text.StringLocated, error) {
 				if err := it.source.next(); err != nil {
 					return nil, err
 				}
-				it.readingInProgress = newCodeIteratorImpl(created.lines())
+				it.readingInProgress = newCodeIteratorImpl(it.context.fa.ctx, created.lines())
 				break
 			}
 			created.add(*s)

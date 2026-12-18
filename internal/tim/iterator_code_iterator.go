@@ -8,6 +8,8 @@
 package tim
 
 import (
+	"context"
+
 	"github.com/ekalinin/gopuml/internal/text"
 )
 
@@ -39,16 +41,21 @@ func (a abstractCodeIterator) jumpToCodePosition(newPosition codePosition, locat
 
 // codeIteratorImpl walks a list of lines.
 type codeIteratorImpl struct {
+	ctx       context.Context
 	list      []text.StringLocated
 	current   int
 	countJump int
 }
 
-func newCodeIteratorImpl(list []text.StringLocated) *codeIteratorImpl {
-	return &codeIteratorImpl{list: list}
+func newCodeIteratorImpl(ctx context.Context, list []text.StringLocated) *codeIteratorImpl {
+	return &codeIteratorImpl{ctx: ctx, list: list}
 }
 
 func (it *codeIteratorImpl) peek() (*text.StringLocated, error) {
+	// Loop directives may consume the entire body inside a single outer peek.
+	if err := it.ctx.Err(); err != nil {
+		return nil, err
+	}
 	if it.current == len(it.list) {
 		return nil, nil
 	}

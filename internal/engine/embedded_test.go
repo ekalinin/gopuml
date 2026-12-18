@@ -24,7 +24,7 @@ func TestEmbeddedDiagramRenderer(t *testing.T) {
 	if rc.EmbeddedDiagram == nil {
 		t.Fatal("no renderer")
 	}
-	svg, err := rc.EmbeddedDiagram(nestedSequence, nil, true)
+	svg, err := rc.EmbeddedDiagram(t.Context(), nestedSequence, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func TestEmbeddedDiagramRenderer(t *testing.T) {
 	if img.Width() <= 0 || img.Height() <= 0 {
 		t.Errorf("SVG size %vx%v", img.Width(), img.Height())
 	}
-	data, err := rc.EmbeddedDiagram(nestedSequence, nil, false)
+	data, err := rc.EmbeddedDiagram(t.Context(), nestedSequence, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,11 +58,11 @@ func pngSize(t *testing.T, data []byte) (int, int) {
 // as "dpi", which the PNG export reads from them.
 func TestEmbeddedDiagramPrevious(t *testing.T) {
 	rc := withEmbeddedDiagrams(core.NewRenderContext())
-	plain, err := rc.EmbeddedDiagram(nestedSequence, nil, false)
+	plain, err := rc.EmbeddedDiagram(t.Context(), nestedSequence, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	scaled, err := rc.EmbeddedDiagram(nestedSequence, map[string]string{"dpi": "192"}, false)
+	scaled, err := rc.EmbeddedDiagram(t.Context(), nestedSequence, map[string]string{"dpi": "192"}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

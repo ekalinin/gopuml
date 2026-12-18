@@ -335,6 +335,40 @@ func TestRenderFailureReturns503(t *testing.T) {
 	})
 }
 
+func TestRealRenderTimeoutStopsInclude(t *testing.T) {
+	// A 503 alone does not show that the renderer stopped its work.
+	stopped := make(chan struct{}, 1)
+	release := make(chan struct{})
+	include := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+			stopped <- struct{}{}
+		case <-release:
+		}
+	}))
+	defer include.Close()
+	defer close(release)
+
+	h, err := New(Config{SecurityProfile: "INSECURE", Timeout: 500 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+	src := "!include " + include.URL + "/style.iuml\nAlice -> Bob"
+	checkStatus(t, do(t, srv, http.MethodPost, "/svg", "text/plain", src), http.StatusServiceUnavailable)
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the handler deadline did not interrupt the include request")
+	}
+	r := do(t, srv, http.MethodPost, "/svg", "text/plain", "Alice -> Bob")
+	checkStatus(t, r, http.StatusOK)
+	if !strings.Contains(r.body, ">Alice</text>") || !strings.Contains(r.body, ">Bob</text>") {
+		t.Fatal("the next request did not render the sequence diagram")
+	}
+}
+
 func TestTimeoutReturns503(t *testing.T) {
 	const limit = 100 * time.Millisecond
 	srv, fake := newTestServer(t, Config{Timeout: limit})

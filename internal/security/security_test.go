@@ -105,16 +105,16 @@ func TestURLOK(t *testing.T) {
 	}
 	for _, tt := range tests {
 		c := Config{Profile: tt.profile, LookupIP: publicIP}
-		if got := c.URLOK(tt.url); got != tt.want {
+		if got := c.URLOK(t.Context(), tt.url); got != tt.want {
 			t.Errorf("%v URLOK(%q) = %v, want %v", tt.profile, tt.url, got, tt.want)
 		}
 	}
 	private := Config{Profile: Legacy, LookupIP: func(string) ([]net.IP, error) { return []net.IP{net.ParseIP("192.168.1.5")}, nil }}
-	if private.URLOK("https://intranet.example.com/x") {
+	if private.URLOK(t.Context(), "https://intranet.example.com/x") {
 		t.Error("hosts resolving to private addresses are forbidden")
 	}
 	allow := Config{Profile: Allowlist, AllowlistURLs: []string{"https://cdn.example.com/"}, LookupIP: publicIP}
-	if !allow.URLOK("https://CDN.example.com/lib.iuml") || allow.URLOK("https://other.example.com/lib.iuml") {
+	if !allow.URLOK(t.Context(), "https://CDN.example.com/lib.iuml") || allow.URLOK(t.Context(), "https://other.example.com/lib.iuml") {
 		t.Error("allowlist prefixes")
 	}
 }

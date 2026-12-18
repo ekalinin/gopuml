@@ -4,6 +4,7 @@
 package tim
 
 import (
+	"context"
 	"maps"
 	"path"
 	"path/filepath"
@@ -90,23 +91,29 @@ func Preprocess(ctx *core.RenderContext, access *security.Access, lines []text.S
 
 // PreprocessWith is Preprocess with all options.
 func PreprocessWith(ctx *core.RenderContext, access *security.Access, lines []text.StringLocated, opts Options) (*Result, error) {
+	return PreprocessContext(context.Background(), ctx, access, lines, opts)
+}
+
+// PreprocessContext is PreprocessWith for a single operation. Cancellation
+// returns the context error without a partial result or a syntax diagnostic.
+func PreprocessContext(ctx context.Context, rc *core.RenderContext, access *security.Access, lines []text.StringLocated, opts Options) (*Result, error) {
 	if access == nil {
-		profile, _ := security.ParseProfile(ctx.SecurityProfile)
-		access = &security.Access{Config: security.Config{Profile: profile}, FS: ctx.FS}
+		profile, _ := security.ParseProfile(rc.SecurityProfile)
+		access = &security.Access{Config: security.Config{Profile: profile}, FS: rc.FS}
 	}
 	defines := opts.Defines
 	if defines == nil {
 		defines = NewDefines()
-		for _, name := range sortedKeys(ctx.Defines) {
-			defines.Define(name, []string{ctx.Defines[name]})
+		for _, name := range sortedKeys(rc.Defines) {
+			defines.Define(name, []string{rc.Defines[name]})
 		}
 	}
 	stdlib := opts.Stdlib
 	if stdlib == nil {
 		stdlib = embeddedStdlib
 	}
-	fa := &fileAccess{access: access}
-	currentDir := currentDirectory(ctx.CurrentDir, access)
+	fa := &fileAccess{ctx: ctx, access: access}
+	currentDir := currentDirectory(rc.CurrentDir, access)
 	pathSystem := &PathSystem{fa: fa, stdlib: stdlib, currentFolder: &nFolderRegular{fa: fa, dir: currentDir},
 		importedFolders: &[]*nFolderZip{}}
 
@@ -121,7 +128,9 @@ func PreprocessWith(ctx *core.RenderContext, access *security.Access, lines []te
 	loader.context.getenv = opts.Getenv
 	loader.context.randomSeed = opts.RandomSeed
 	loader.context.currentDir = currentDir
-	loader.load(lines)
+	if err := loader.load(lines); err != nil {
+		return nil, err
+	}
 
 	c := loader.context
 	result := &Result{

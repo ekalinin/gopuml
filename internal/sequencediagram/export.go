@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/ekalinin/gopuml/internal/asciiart"
 	"github.com/ekalinin/gopuml/internal/asciiverse"
 	"github.com/ekalinin/gopuml/internal/export"
 	"github.com/ekalinin/gopuml/internal/klimt"
@@ -29,7 +28,7 @@ func (d *SequenceDiagram) ExportDiagram(w io.Writer, index int,
 	format := fileFormatOption.FileFormat()
 	switch {
 	case format == font.FormatATXT || format == font.FormatUTXT:
-		return d.exportTxt(w, index, format)
+		return d.exportTxt(w, index, fileFormatOption)
 	case format.IsXmi():
 		return nil, &export.NotImplementedError{Format: format, What: "SequenceDiagramXmiMaker"}
 	}
@@ -50,9 +49,11 @@ func (d *SequenceDiagram) ExportDiagram(w io.Writer, index int,
 // UnsupportedOperationException for the elements without text drawing,
 // such as delays, dividers and notes over participants) is returned as an
 // error and nothing is written; upstream writes a crash report instead.
-func (d *SequenceDiagram) exportTxt(w io.Writer, index int, fileFormat font.FileFormat) (data export.ImageData,
+func (d *SequenceDiagram) exportTxt(w io.Writer, index int, opt export.FileFormatOption) (data export.ImageData,
 	err error) {
-	var plan *asciiverse.InfinitePlan
+	plan := asciiverse.NewInfinitePlan(opt.FileFormat())
+	bounder := plan.StringBounder()
+	bounder.Operation = opt.Operation()
 	func() {
 		defer func() {
 			if r := recover(); r != nil {
@@ -63,13 +64,17 @@ func (d *SequenceDiagram) exportTxt(w io.Writer, index int, fileFormat font.File
 				}
 			}
 		}()
-		// FileFormatOption.getDefaultStringBounder of a text format
-		maker := NewSequenceDiagramFileMakerTeoz(d, rose.NewRose(), asciiart.NewTextStringBounder(fileFormat))
+		maker := NewSequenceDiagramFileMakerTeoz(d, rose.NewRose(), bounder)
+		if bounder.Context().Err() != nil {
+			return
+		}
 		rawBlock := maker.AsciiBlock(index)
 		block := uml.DiagramChromeCreateASCII(rawBlock, d)
-		plan = asciiverse.NewInfinitePlan(fileFormat)
 		block.AsciiDraw(plan)
 	}()
+	if cause := bounder.Context().Err(); cause != nil {
+		return nil, cause
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -113,6 +113,9 @@ func (e *TextBlockExporter) ExportTo(w io.Writer) (ImageData, error) {
 		return nil, notImplemented(e.fileFormatOption.FileFormat(), "UGraphicHandwritten")
 	}
 	dim := e.calculateFinalDimension()
+	if err := e.stringBounder.Context().Err(); err != nil {
+		return nil, err
+	}
 
 	if e.fileFormatOption.FileFormat() == font.FormatNULL {
 		return NewImageDataSimple(0, 0), nil
@@ -133,6 +136,9 @@ func (e *TextBlockExporter) ExportTo(w io.Writer) (ImageData, error) {
 	ug = ug.Apply(klimt.NewUTranslate(e.margin.Left(), e.margin.Top()))
 
 	e.textBlock.DrawU(ug)
+	if err := e.stringBounder.Context().Err(); err != nil {
+		return nil, err
+	}
 	ug.FlushUg()
 	if err := ug.WriteToStream(w, e.metadata, 96); err != nil {
 		return nil, err

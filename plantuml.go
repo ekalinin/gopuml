@@ -177,6 +177,8 @@ func prepareSource(ctx context.Context, source string, opts *Options) (*core.Ren
 
 // Inspect preprocesses every block of a source and lists its diagram type
 // and syntax status, without drawing it. It ignores opts.Diagram.
+// The context covers preprocessing, including URL reads. Cancelling it
+// after Inspect returns does not affect subsequent calls to Block.Render.
 func Inspect(ctx context.Context, source string, opts *Options) ([]*Block, error) {
 	rc, src, err := prepareSource(ctx, source, opts)
 	if err != nil {
@@ -232,6 +234,9 @@ func (b *Block) Pages() int { return b.b.Pages() }
 // Render draws one page of the block to w. It may write a diagnostic image
 // and return both its dimensions and an error. NoErrorImage suppresses
 // the image for a block with a parse error.
+// Each call uses ctx for layout and for measuring and drawing embedded
+// diagrams. Cancellation returns ctx.Err(). Bytes already written to w
+// cannot be retracted.
 func (b *Block) Render(ctx context.Context, w io.Writer, page int, opts *Options) (*Result, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -276,6 +281,8 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opts *Options
 // Render draws the diagram and page selected by opts.Diagram and opts.Page.
 // It counts all blocks but preprocesses only through the selected block,
 // so earlier definitions are available and later includes are not read.
+// The context covers preprocessing, URL reads and layout, including
+// embedded diagrams. Cancellation returns a nil result and ctx.Err().
 // Syntax and Graphviz errors can return a non-nil Result containing a
 // diagnostic image. NoErrorImage suppresses the image for syntax errors.
 func Render(ctx context.Context, source string, opts *Options) (*Result, error) {
