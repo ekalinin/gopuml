@@ -277,10 +277,19 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 	if err := ctx.Err(); err != nil {
 		return ImageData{}, err
 	}
-	fo := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata).WithContext(ctx)
+	fo, release := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata).WithContext(ctx)
+	defer release()
 	if opt.DarkMode {
 		fo = fo.WithColorMapper(color.DarkModeMapper)
 	}
+	data, err := b.render(ctx, w, page, fo)
+	if cause := ctx.Err(); cause != nil {
+		return ImageData{}, cause
+	}
+	return data, err
+}
+
+func (b *Block) render(ctx context.Context, w io.Writer, page int, fo export.FileFormatOption) (ImageData, error) {
 	// Error, unsupported and welcome images.
 	if errdiagram.Handles(b.Diagram) {
 		data, err := errdiagram.Export(w, b.Diagram, errdiagram.Source{Data: b.Data, Raw: b.Raw}, fo)
@@ -291,13 +300,14 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 	}
 	// Only sequence, gantt and WBS diagrams have the text formats in this
 	// release. Dot diagrams are not typed diagrams, as upstream's.
-	if opt.Format == font.FormatATXT || opt.Format == font.FormatUTXT {
+	format := fo.FileFormat()
+	if format == font.FormatATXT || format == font.FormatUTXT {
 		if d, ok := b.Diagram.(core.TypedDiagram); ok && d.DiagramType() != core.Sequence &&
 			d.DiagramType() != core.Gantt && d.DiagramType() != core.WBS {
-			return ImageData{}, &UnsupportedFormatError{Format: opt.Format, Type: d.DiagramType()}
+			return ImageData{}, &UnsupportedFormatError{Format: format, Type: d.DiagramType()}
 		}
 		if _, ok := b.Diagram.(*directdot.PSystemDot); ok {
-			return ImageData{}, &UnsupportedFormatError{Format: opt.Format, Type: core.Dot}
+			return ImageData{}, &UnsupportedFormatError{Format: format, Type: core.Dot}
 		}
 	}
 	// Diagrams that draw themselves; an output format they do not support
@@ -309,9 +319,6 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 			data, err = dc.ExportDiagramContext(ctx, w, page, fo)
 		} else {
 			data, err = d.ExportDiagram(w, page, fo)
-		}
-		if cause := ctx.Err(); cause != nil {
-			return ImageData{}, cause
 		}
 		if errors.Is(err, export.ErrNotImplemented) {
 			return ImageData{}, notDrawable{err}

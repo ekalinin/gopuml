@@ -149,11 +149,12 @@ func (c *swimlanesCross) Apply(change klimt.UChange) klimt.UGraphic {
 
 func (s *Swimlanes) ensureSizeComputed(stringBounder font.StringBounder) {
 	if !s.sizeComputed {
-		s.sizeComputed = true
 		if len(s.swimlanes()) > 1 {
 			full := s.root.CreateFtile(s.ftileFactory(stringBounder))
 			s.computeSizeInternal(stringBounder, full)
 		}
+		// A cancelled embedded diagram may have supplied a placeholder size.
+		s.sizeComputed = stringBounder.Context().Err() == nil
 	}
 }
 
@@ -361,6 +362,9 @@ func (s *Swimlanes) CurrentSwimlane() *Swimlane { return s.currentSwimlane }
 func (s *Swimlanes) MinMax(stringBounder font.StringBounder) geom.MinMax {
 	if s.cachedMinMax == nil {
 		m := klimt.TextBlockUtilsMinMax(s, stringBounder, false)
+		if stringBounder.Context().Err() != nil {
+			return m
+		}
 		s.cachedMinMax = &m
 	}
 	return *s.cachedMinMax

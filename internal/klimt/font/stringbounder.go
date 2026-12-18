@@ -36,19 +36,24 @@ type StringBounder interface {
 	FileFormat() FileFormat
 }
 
+// RenderOperation is shared by the measurers of one export. A layout can
+// retain a measurer, so the exporter clears Context when it returns.
+type RenderOperation struct {
+	Context context.Context
+}
+
 // StringBounderDefaults provides the default methods of upstream's
 // StringBounder interface. Embed it in a StringBounder implementation.
 type StringBounderDefaults struct {
-	// Operation belongs to this export, never to the inspected diagram.
-	Operation context.Context
+	Operation *RenderOperation
 }
 
 // Context returns the export context. Standalone measurements have no deadline.
 func (d StringBounderDefaults) Context() context.Context {
-	if d.Operation == nil {
+	if d.Operation == nil || d.Operation.Context == nil {
 		return context.Background()
 	}
-	return d.Operation
+	return d.Operation.Context
 }
 
 // MatchesProperty reports false.

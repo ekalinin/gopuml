@@ -22,7 +22,7 @@ type optString struct {
 // FileFormatOption is an output format with its parameters. The With
 // methods return a changed copy, as upstream.
 type FileFormatOption struct {
-	ctx                 context.Context
+	operation           *font.RenderOperation
 	fileFormat          font.FileFormat
 	withMetadata        bool
 	useRedForError      bool
@@ -51,11 +51,16 @@ func NewFileFormatOptionMetadata(fileFormat font.FileFormat, withMetadata bool) 
 }
 
 // WithContext binds measurement and drawing to this export. Either phase
-// can render an embedded diagram through its string bounder.
-func (o FileFormatOption) WithContext(ctx context.Context) FileFormatOption {
-	o.ctx = ctx
-	return o
+// can render an embedded diagram through its string bounder. Call release
+// at the end of the export to detach the context from cached layouts.
+func (o FileFormatOption) WithContext(ctx context.Context) (opt FileFormatOption, release func()) {
+	op := &font.RenderOperation{Context: ctx}
+	o.operation = op
+	return o, func() { op.Context = nil }
 }
+
+// Operation is also used by text formats that build their own measurers.
+func (o FileFormatOption) Operation() *font.RenderOperation { return o.operation }
 
 // DefaultStringBounder returns the text measurer of the format, upstream's
 // FileFormat.getDefaultStringBounder. charSizeHack nil means none. Formats
@@ -67,7 +72,7 @@ func (o FileFormatOption) DefaultStringBounder(charSizeHack font.SvgCharSizeHack
 	switch o.fileFormat {
 	case font.FormatSVG:
 		b := font.NewStringBounderSvg(charSizeHack)
-		b.Operation = o.ctx
+		b.Operation = o.operation
 		return b, nil
 	case font.FormatLATEX, font.FormatLATEXNoPreamble, font.FormatLATEXDeterministic, font.FormatSVGDeterministic:
 		return nil, notImplemented(o.fileFormat, "StringBounderFromWidthTable")
@@ -81,7 +86,7 @@ func (o FileFormatOption) DefaultStringBounder(charSizeHack font.SvgCharSizeHack
 		return nil, notImplemented(o.fileFormat, "StringBounderOpenPdf")
 	}
 	b := font.StringBounderAwt{}
-	b.Operation = o.ctx
+	b.Operation = o.operation
 	return b, nil
 }
 

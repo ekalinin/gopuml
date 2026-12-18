@@ -663,11 +663,11 @@ func TestEmbeddedRetryAfterCancelledMeasurement(t *testing.T) {
 		return []byte(`<svg width="91" height="37"></svg>`), nil
 	}}
 	measure := font.NewStringBounderSvg(nil)
-	measure.Operation = ctx
+	measure.Operation = &font.RenderOperation{Context: ctx}
 	atom.CalculateDimension(measure)
 
 	draw := font.NewStringBounderSvg(nil)
-	draw.Operation = t.Context()
+	draw.Operation = &font.RenderOperation{Context: t.Context()}
 	atom.DrawU(LimitFinderCreate(draw, false))
 	if calls != 2 {
 		t.Fatalf("drawing did not retry the embedded diagram: %d calls", calls)
