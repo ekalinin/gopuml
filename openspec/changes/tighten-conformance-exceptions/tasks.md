@@ -1,7 +1,7 @@
 ## 1. Classify exceptions
 
-- [ ] 1.1 Capture the full pinned baseline and enumerate actual findings for each entry. Check `diagram-source/class-detected` and `vega/nonreg/warnings/skinparam_handwritten` separately from geometric mismatches (design D1).
-- [ ] 1.2 Add harness tests for an allowed SVG size difference plus missing text, another format failure, missing reference and crash. Assert each additional error fails. Migrate every entry and verify no reason or tracker was lost (design D1).
+- [x] 1.1 Capture the full pinned baseline and enumerate actual findings for each entry. Check `diagram-source/class-detected` and `vega/nonreg/warnings/skinparam_handwritten` separately from geometric mismatches (design D1).
+- [x] 1.2 Add harness tests for an allowed SVG size difference plus missing text, another format failure, missing reference and crash. Assert each additional error fails. Migrate every entry and verify no reason or tracker was lost (design D1).
 
 ## 2. Check reports and CI
 

@@ -120,6 +120,35 @@ func TestReferenceScriptProfiles(t *testing.T) {
 	}
 }
 
+func TestGoRejectedOutputs(t *testing.T) {
+	dir := t.TempDir()
+	g := &generator{root: dir, impl: "go"}
+	for _, tc := range []struct {
+		id, source, format, file, kind string
+	}{
+		{"class", "class A", "txt", "block0-page0.atxt", conformance.UnsupportedFormat},
+		{"activity", "start\n:Read;\nstop", "txt", "block0-page0.atxt", conformance.UnsupportedFormat},
+		{"handwritten", "skinparam handwritten true\nA -> B", "svg", "block0-page0.svg", conformance.Handwritten},
+	} {
+		c := &conformance.Case{ID: tc.id, Formats: []string{tc.format}}
+		file := tc.id + ".puml"
+		if err := os.WriteFile(filepath.Join(dir, file), []byte("@startuml\n"+tc.source+"\n@enduml\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := g.renderDiagramsGo([]diagramJob{{c: c, file: file, outRoot: "out"}}); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, "out", tc.id, "meta.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m conformance.Meta
+		if err := json.Unmarshal(data, &m); err != nil || len(m.Blocks) != 1 || m.Blocks[0].Rejected[tc.file] != tc.kind {
+			t.Errorf("%s: want %s for %s, got %s, error %v", tc.id, tc.kind, tc.file, data, err)
+		}
+	}
+}
+
 func TestGoImplementationProfile(t *testing.T) {
 	// The Go implementation renders a case in the profile it names: SANDBOX
 	// denies the include that LEGACY reads.

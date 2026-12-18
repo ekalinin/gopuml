@@ -38,6 +38,9 @@ type BlockMeta struct {
 	Pages       int          `json:"pages"`
 	Error       *ErrorMeta   `json:"error"`
 	Renders     []RenderMeta `json:"renders"`
+	// Rejected maps an expected output name to the typed refusal recorded
+	// by the Go renderer. A missing file alone never implies a refusal.
+	Rejected map[string]string `json:"rejected,omitempty"`
 }
 
 // ErrorMeta is the error of a failed block.
@@ -83,12 +86,42 @@ type HTTPRecord struct {
 	Body    FileRecord        `json:"body"`
 }
 
-// KnownDifference is an accepted, justified failure of one case.
+// Output refusals the Go generator can identify from typed errors.
+const (
+	UnsupportedFormat = "unsupported-format"
+	Handwritten       = "handwritten"
+)
+
+// KnownDifference permits one comparison kind in one format of one case.
 type KnownDifference struct {
-	ID     string `yaml:"id"`
-	Reason string `yaml:"reason"`
+	ID     string     `yaml:"id"`
+	Format string     `yaml:"format"`
+	Kind   string     `yaml:"kind"`
+	Error  *ErrorMeta `yaml:"error,omitempty"`
+	Reason string     `yaml:"reason"`
 	// ResolvedBy names the follow-up change expected to fix the case.
 	ResolvedBy string `yaml:"resolvedBy"`
+}
+
+func (k KnownDifference) valid() bool {
+	if k.Kind == "error" {
+		return k.Format == "svg" && k.Error != nil && k.Error.Line > 0 &&
+			len(k.Error.Messages) == 1 && strings.TrimSpace(k.Error.Messages[0]) != ""
+	}
+	if k.Error != nil {
+		return false
+	}
+	switch k.Format {
+	case "svg":
+		return k.Kind == "size" || k.Kind == "ssim" || k.Kind == "text" || k.Kind == Handwritten
+	case "png":
+		return k.Kind == "size" || k.Kind == "ssim"
+	case "txt", "utxt":
+		return k.Kind == "text" || k.Kind == UnsupportedFormat
+	case "preproc":
+		return k.Kind == "text"
+	}
+	return false
 }
 
 // LoadKnownDifferences reads a known-differences YAML list. A missing file
@@ -102,14 +135,18 @@ func LoadKnownDifferences(file string) (map[string]KnownDifference, error) {
 		return nil, err
 	}
 	var list []KnownDifference
-	if err := yaml.Unmarshal(data, &list); err != nil {
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&list); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("%s: %w", file, err)
 	}
 	out := make(map[string]KnownDifference, len(list))
 	for _, k := range list {
 		switch {
-		case k.ID == "" || strings.TrimSpace(k.Reason) == "":
+		case strings.TrimSpace(k.ID) == "" || strings.TrimSpace(k.Reason) == "":
 			return nil, fmt.Errorf("%s: every entry needs an id and a reason", file)
+		case !k.valid():
+			return nil, fmt.Errorf("%s: %s: invalid comparison %q/%q or error details", file, k.ID, k.Format, k.Kind)
 		case out[k.ID].ID != "":
 			return nil, fmt.Errorf("%s: duplicate entry %q", file, k.ID)
 		}
@@ -122,8 +159,8 @@ func LoadKnownDifferences(file string) (map[string]KnownDifference, error) {
 const (
 	StatusPass      = "pass"
 	StatusFail      = "fail"
-	StatusKnown     = "known"      // fails, listed as a known difference
-	StatusKnownPass = "known-pass" // listed as a known difference but passes
+	StatusKnown     = "known"      // every failure matches the exception
+	StatusKnownPass = "known-pass" // the excepted comparison ran and passed
 	// StatusUnsupported is a case of a diagram type this implementation
 	// does not provide yet, reported with an explicit "not supported yet"
 	// error instead of a wrong output.
@@ -134,11 +171,10 @@ const (
 type CaseResult struct {
 	ID string
 	// Group is the diagram type for diagram cases, or "cli" / "http".
-	Group string
-	// Failures not tied to one format (outcome, block count, missing files).
-	Failures []string
-	// FormatFailures are failures per output format.
-	FormatFailures map[string][]string
+	Group    string
+	failures []finding
+	// checked distinguishes a resolved exception from a skipped comparison.
+	checked bool
 	// Formats lists the formats the case covers.
 	Formats []string
 	Known   *KnownDifference
@@ -147,48 +183,60 @@ type CaseResult struct {
 	Unsupported []string
 }
 
+type finding struct {
+	format, kind, message string
+}
+
 // Passed reports whether the case matches its reference.
 func (r *CaseResult) Passed() bool {
-	if len(r.Failures) > 0 {
-		return false
-	}
-	for _, f := range r.FormatFailures {
-		if len(f) > 0 {
-			return false
-		}
-	}
-	return true
+	return len(r.failures) == 0
 }
 
 // Status returns pass, fail, known, known-pass or unsupported.
-func (r *CaseResult) Status() string {
-	switch {
-	case r.Passed() && len(r.Unsupported) > 0:
-		return StatusUnsupported
-	case r.Passed() && r.Known != nil:
-		return StatusKnownPass
-	case r.Passed():
-		return StatusPass
-	case r.Known != nil:
-		return StatusKnown
+func (r *CaseResult) Status() string { return r.status("") }
+
+// An empty format selects the whole case. A failure with no format
+// (for example a crash) affects every format.
+func (r *CaseResult) status(format string) string {
+	known := false
+	for _, f := range r.failures {
+		if format != "" && f.format != "" && f.format != format {
+			continue
+		}
+		if f.kind == "" || r.Known == nil || f.format != r.Known.Format || f.kind != r.Known.Kind {
+			return StatusFail
+		}
+		known = true
 	}
-	return StatusFail
+	switch {
+	case known:
+		return StatusKnown
+	case len(r.Unsupported) > 0:
+		return StatusUnsupported
+	case r.checked && (format == "" || format == r.Known.Format):
+		return StatusKnownPass
+	}
+	return StatusPass
 }
 
 // FormatPassed reports whether one format of the case matches.
 func (r *CaseResult) FormatPassed(format string) bool {
-	return len(r.Failures) == 0 && len(r.FormatFailures[format]) == 0
+	status := r.status(format)
+	return status != StatusFail && status != StatusKnown
 }
 
+// fail records a failure that no entry can excuse, including I/O errors.
 func (r *CaseResult) fail(format, msg string) {
-	if format == "" {
-		r.Failures = append(r.Failures, msg)
-		return
+	r.failures = append(r.failures, finding{format: format, message: msg})
+}
+
+func (r *CaseResult) check(format, kind, prefix string, err error) {
+	if r.Known != nil && r.Known.Format == format && r.Known.Kind == kind {
+		r.checked = true
 	}
-	if r.FormatFailures == nil {
-		r.FormatFailures = map[string][]string{}
+	if err != nil {
+		r.failures = append(r.failures, finding{format, kind, prefix + err.Error()})
 	}
-	r.FormatFailures[format] = append(r.FormatFailures[format], msg)
 }
 
 // Runner compares the output of an implementation with the references.
@@ -215,12 +263,14 @@ func readJSON(file string, v any) error {
 // CompareDiagram compares one diagram case.
 func (r *Runner) CompareDiagram(c *Case) (res CaseResult) {
 	res = CaseResult{ID: c.ID, Formats: c.Formats, Group: "none"}
+	if k, ok := r.Known[c.ID]; ok {
+		res.Known = &k
+	}
 	if r.PNGReference == "" {
 		// PNG references are generated only with refgen -png: without them
 		// PNG is not compared, and must not count as passing.
 		res.Formats = slices.DeleteFunc(slices.Clone(c.Formats), func(f string) bool { return f == "png" })
 	}
-	defer r.markKnown(&res)
 	refDir, actDir := r.Reference(c.ID), filepath.Join(r.Actual, filepath.FromSlash(c.ID))
 
 	var ref, act Meta
@@ -283,6 +333,11 @@ func reportsUnsupported(ref, act *BlockMeta, caseType string) bool {
 
 func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, ref, act *BlockMeta) {
 	prefix := fmt.Sprintf("block %d: ", ref.Index)
+	crashed := func(a RenderMeta) bool { return a.CrashReport || a.Status >= 500 }
+	if slices.ContainsFunc(act.Renders, crashed) && !slices.ContainsFunc(ref.Renders, crashed) {
+		res.fail("", prefix+"unexpected render failure")
+		return
+	}
 	caseType := c.Type
 	if caseType == "" && c.Family != "uml" {
 		// A Vega case only records its family, such as "packetdiag".
@@ -292,9 +347,17 @@ func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, r
 		res.Unsupported = append(res.Unsupported, res.Group)
 		return
 	}
-	if err := CompareOutcome(outcome(ref), outcome(act)); err != nil {
-		res.fail("", prefix+err.Error())
-		return
+	outcomeErr := CompareOutcome(outcome(ref), outcome(act))
+	if outcomeErr != nil {
+		// A documented diagnostic replaces exactly one expected output.
+		// Compare the structured line and messages, never the formatted error.
+		k := res.Known
+		if ref.Error != nil || act.Error == nil || k == nil || k.Error == nil ||
+			act.Error.Line != k.Error.Line || !slices.Equal(act.Error.Messages, k.Error.Messages) ||
+			len(c.Formats) != 1 || c.Formats[0] != k.Format || len(ref.Renders) != 1 {
+			res.fail("", prefix+outcomeErr.Error())
+			return
+		}
 	}
 	if ref.Pages != act.Pages {
 		res.fail("", fmt.Sprintf("%s%d page(s), reference has %d", prefix, act.Pages, ref.Pages))
@@ -309,9 +372,13 @@ func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, r
 	for _, rr := range ref.Renders {
 		if rr.CrashReport {
 			// Upstream crashed; only a failure of the implementation matches.
-			if act.Error == nil && !slices.ContainsFunc(act.Renders, func(a RenderMeta) bool { return a.CrashReport || a.Status >= 400 }) {
+			if act.Error == nil && !slices.ContainsFunc(act.Renders, crashed) {
 				res.fail("", prefix+"reference is a crash report but the diagram rendered")
 			}
+			continue
+		}
+		if rr.File == nil {
+			res.fail("", prefix+"missing reference filename")
 			continue
 		}
 		name := *rr.File
@@ -320,12 +387,31 @@ func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, r
 			// PNG renders live in their own trees; comparePNG checks them.
 			continue
 		}
-		ar, ok := actual[name]
-		if !ok {
-			res.fail(format, prefix+"missing output "+name)
+		refData, err := os.ReadFile(filepath.Join(refDir, name))
+		if err != nil {
+			res.fail(format, prefix+name+": reading reference: "+err.Error())
 			continue
 		}
-		r.compareRender(res, format, prefix+name+": ", filepath.Join(refDir, name), filepath.Join(actDir, name), rr, ar)
+		ar, ok := actual[name]
+		if !ok {
+			kind := act.Rejected[name]
+			if kind != UnsupportedFormat && kind != Handwritten {
+				res.fail(format, prefix+"missing output "+name)
+			} else {
+				res.check(format, kind, prefix, fmt.Errorf("%s rejected (%s)", name, kind))
+			}
+			continue
+		}
+		actData, err := os.ReadFile(filepath.Join(actDir, name))
+		if err != nil {
+			res.fail(format, prefix+name+": reading output: "+err.Error())
+			continue
+		}
+		if outcomeErr != nil {
+			res.check(format, "error", prefix, outcomeErr)
+			continue
+		}
+		r.compareRender(res, format, prefix+name+": ", refData, actData, rr, ar)
 	}
 	if slices.Contains(c.Formats, "preproc") {
 		name := fmt.Sprintf("block%d.preproc", ref.Index)
@@ -337,9 +423,7 @@ func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, r
 		case err2 != nil:
 			res.fail("preproc", prefix+"missing output "+name)
 		default:
-			if err := CompareText(string(refText), string(actText)); err != nil {
-				res.fail("preproc", prefix+err.Error())
-			}
+			res.check("preproc", "text", prefix, CompareText(string(refText), string(actText)))
 		}
 	}
 	if slices.Contains(c.Formats, "png") && r.PNGReference != "" {
@@ -347,22 +431,17 @@ func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, r
 	}
 }
 
-func (r *Runner) compareRender(res *CaseResult, format, prefix, refFile, actFile string, ref, act RenderMeta) {
-	refData, err := os.ReadFile(refFile)
-	if err != nil {
-		res.fail(format, prefix+"reading reference: "+err.Error())
-		return
-	}
-	actData, err := os.ReadFile(actFile)
-	if err != nil {
-		res.fail(format, prefix+"reading output: "+err.Error())
-		return
+func (r *Runner) compareRender(res *CaseResult, format, prefix string, refData, actData []byte, ref, act RenderMeta) {
+	// A produced output rules out the documented rejection or parse error.
+	if k := res.Known; k != nil && k.Format == format {
+		switch k.Kind {
+		case UnsupportedFormat, Handwritten, "error":
+			res.checked = true
+		}
 	}
 	switch format {
 	case "txt", "utxt":
-		if err := CompareText(string(refData), string(actData)); err != nil {
-			res.fail(format, prefix+err.Error())
-		}
+		res.check(format, "text", prefix, CompareText(string(refData), string(actData)))
 	case "svg":
 		refTexts, err1 := SVGTexts(refData)
 		actTexts, err2 := SVGTexts(actData)
@@ -370,16 +449,15 @@ func (r *Runner) compareRender(res *CaseResult, format, prefix, refFile, actFile
 			res.fail(format, prefix+err.Error())
 			return
 		}
-		if err := CompareTexts(refTexts, actTexts); err != nil {
-			res.fail(format, prefix+err.Error())
-		}
+		res.check(format, "text", prefix, CompareTexts(refTexts, actTexts))
 		if HasSVGSourceMetadata(refData) != HasSVGSourceMetadata(actData) {
 			res.fail(format, prefix+"plantuml-src metadata presence differs from the reference")
 		}
 		refW, refH := svgSizeOr(refData, ref)
 		actW, actH := svgSizeOr(actData, act)
-		if err := CompareSize(refW, refH, actW, actH, SizeTolerance); err != nil {
-			res.fail(format, prefix+err.Error())
+		err := CompareSize(refW, refH, actW, actH, SizeTolerance)
+		res.check(format, "size", prefix, err)
+		if err != nil {
 			return
 		}
 		if r.Rasterizer == nil || refW == 0 || refH == 0 {
@@ -391,9 +469,8 @@ func (r *Runner) compareRender(res *CaseResult, format, prefix, refFile, actFile
 			res.fail(format, prefix+err.Error())
 			return
 		}
-		if _, err := CompareImages(refImg, actImg, MinSSIM); err != nil {
-			res.fail(format, prefix+err.Error())
-		}
+		_, err = CompareImages(refImg, actImg, MinSSIM)
+		res.check(format, "ssim", prefix, err)
 	}
 }
 
@@ -416,13 +493,13 @@ func (r *Runner) comparePNG(res *CaseResult, id, prefix string, ref *BlockMeta) 
 			continue
 		}
 		rb, ab := refImg.Bounds(), actImg.Bounds()
-		if err := CompareSize(rb.Dx(), rb.Dy(), ab.Dx(), ab.Dy(), SizeTolerance); err != nil {
-			res.fail("png", prefix+name+": "+err.Error())
+		err := CompareSize(rb.Dx(), rb.Dy(), ab.Dx(), ab.Dy(), SizeTolerance)
+		res.check("png", "size", prefix+name+": ", err)
+		if err != nil {
 			continue
 		}
-		if _, err := CompareImages(refImg, actImg, MinSSIM); err != nil {
-			res.fail("png", prefix+name+": "+err.Error())
-		}
+		_, err = CompareImages(refImg, actImg, MinSSIM)
+		res.check("png", "ssim", prefix+name+": ", err)
 	}
 }
 
@@ -438,7 +515,6 @@ func svgSizeOr(svg []byte, meta RenderMeta) (int, int) {
 // CompareCLI compares one CLI case.
 func (r *Runner) CompareCLI(c *CLICase) (res CaseResult) {
 	res = CaseResult{ID: c.ID, Group: "cli", Formats: []string{"cli"}}
-	defer r.markKnown(&res)
 	refDir, actDir := r.Reference(c.ID), filepath.Join(r.Actual, filepath.FromSlash(c.ID))
 	var ref, act CLIRecord
 	if err := readJSON(filepath.Join(refDir, "cli.json"), &ref); err != nil {
@@ -515,7 +591,6 @@ func compareBody(ext string, ref, act []byte) error {
 // CompareHTTP compares one HTTP case.
 func (r *Runner) CompareHTTP(c *HTTPCase) (res CaseResult) {
 	res = CaseResult{ID: c.ID, Group: "http", Formats: []string{"http"}}
-	defer r.markKnown(&res)
 	refDir, actDir := r.Reference(c.ID), filepath.Join(r.Actual, filepath.FromSlash(c.ID))
 	var ref, act HTTPRecord
 	if err := readJSON(filepath.Join(refDir, "http.json"), &ref); err != nil {
@@ -577,14 +652,6 @@ func compareHeaders(res *CaseResult, ref, act map[string]string) {
 
 func abs(v int) int { return max(v, -v) }
 
-// markKnown attaches the known difference of the case, if any. It is
-// deferred with the named result, so it applies to every return path.
-func (r *Runner) markKnown(res *CaseResult) {
-	if k, ok := r.Known[res.ID]; ok {
-		res.Known = &k
-	}
-}
-
 // groupOf is the diagram type used to group a case in the report.
 func groupOf(c *Case, ref *Meta) string {
 	switch {
@@ -629,19 +696,19 @@ func (s Summary) Rate() float64 {
 // Summarize counts results per group and per format, sorted by name.
 func Summarize(results []CaseResult) (groups, formats []Summary) {
 	g, f := map[string]*Summary{}, map[string]*Summary{}
-	add := func(m map[string]*Summary, name string, passed, known, unsupported bool) {
+	add := func(m map[string]*Summary, name, status string) {
 		s := m[name]
 		if s == nil {
 			s = &Summary{Name: name}
 			m[name] = s
 		}
 		s.Cases++
-		switch {
-		case passed && unsupported:
+		switch status {
+		case StatusUnsupported:
 			s.Unsupported++
-		case passed:
+		case StatusPass, StatusKnownPass:
 			s.Passed++
-		case known:
+		case StatusKnown:
 			s.Known++
 		default:
 			s.Failed++
@@ -649,10 +716,9 @@ func Summarize(results []CaseResult) (groups, formats []Summary) {
 	}
 	for i := range results {
 		r := &results[i]
-		unsupported := len(r.Unsupported) > 0
-		add(g, r.Group, r.Passed(), r.Known != nil, unsupported)
+		add(g, r.Group, r.Status())
 		for _, format := range r.Formats {
-			add(f, format, r.FormatPassed(format), r.Known != nil, unsupported)
+			add(f, format, r.status(format))
 		}
 	}
 	sorted := func(m map[string]*Summary) []Summary {
@@ -722,11 +788,13 @@ func WriteReport(w io.Writer, implementation string, results []CaseResult) error
 }
 
 func allFailures(r *CaseResult) []string {
-	out := slices.Clone(r.Failures)
-	for _, f := range slices.Sorted(maps.Keys(r.FormatFailures)) {
-		for _, msg := range r.FormatFailures[f] {
-			out = append(out, f+": "+msg)
+	var out []string
+	for _, f := range r.failures {
+		msg := f.message
+		if f.format != "" {
+			msg = f.format + ": " + msg
 		}
+		out = append(out, msg)
 	}
 	return out
 }
