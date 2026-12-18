@@ -349,7 +349,7 @@ var comparisonHeader = regexp.MustCompile(`(?m)^\| \| PlantUML \d+\.\d+\.\d+ \(J
 // still a row of the README's table, which may have gained rows since the
 // release. A row matches without its Graphviz requirement, which the README
 // dropped when graphs were laid out by gogv.
-func checkReleaseNotes(notes, readme string) error {
+func checkReleaseNotes(tag, notes, readme string) error {
 	var errs []error
 	for _, section := range []string{
 		"## Supported diagrams and formats",
@@ -378,8 +378,8 @@ func checkReleaseNotes(notes, readme string) error {
 			row := strings.ReplaceAll(line, " (needs `dot`)", "")
 			row = strings.ReplaceAll(row, "yes, in the `INTERNET_WITH_DOTSVG` and `INSECURE` profiles",
 				"yes, with `PLANTUML_SECURITY_PROFILE=INTERNET_WITH_DOTSVG` or `INSECURE`")
-			if strings.HasPrefix(row, "| Dot |") {
-				row = strings.Replace(row, "| with a named `dot` |", "| yes (gopuml v0.5.0 needs a named `dot`) |", 1)
+			if (tag == "v0.4.0" || tag == "v0.5.0") && strings.HasPrefix(row, "| Dot |") {
+				row = strings.Replace(row, "| with a named `dot` |", "| yes |", 1)
 			}
 			row = strings.ReplaceAll(row, "| Use case, component and deployment |",
 				"| Use case, component, deployment and archimate |")
@@ -434,7 +434,7 @@ func TestReleaseNotes(t *testing.T) {
 			t.Errorf("%s: %v", tag, err)
 			continue
 		}
-		if err := checkReleaseNotes(string(data), string(readme)); err != nil {
+		if err := checkReleaseNotes(tag, string(data), string(readme)); err != nil {
 			t.Errorf("%s: %v", tag, err)
 		}
 	}

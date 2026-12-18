@@ -23,11 +23,11 @@ has every diagram type and how the times are measured.
 
 | | PlantUML | gopuml (dot) | gopuml (gogv) |
 |---|---:|---:|---:|
-| Start time (one small sequence diagram) | 737 ms | 13 ms | 13 ms |
-| Rendering: packet (17 cases) | 745 ms (44 ms per case) | 17 ms (1.0 ms per case) | 15 ms (0.9 ms per case) |
-| Rendering: mindmap (30 cases) | 743 ms (25 ms per case) | 22 ms (0.7 ms per case) | 19 ms (0.6 ms per case) |
-| Rendering: salt (39 cases) | 722 ms (19 ms per case) | 18 ms (0.5 ms per case) | 17 ms (0.4 ms per case) |
-| Rendering: chen_eer (31 cases) | 814 ms (26 ms per case) | 91 ms (2.9 ms per case) | 18 ms (0.6 ms per case) |
+| Start time (one small sequence diagram) | 661 ms | 15 ms | 15 ms |
+| Rendering: packet (17 cases) | 639 ms (38 ms per case) | 18 ms (1.0 ms per case) | 16 ms (0.9 ms per case) |
+| Rendering: mindmap (30 cases) | 627 ms (21 ms per case) | 18 ms (0.6 ms per case) | 19 ms (0.6 ms per case) |
+| Rendering: salt (39 cases) | 624 ms (16 ms per case) | 17 ms (0.4 ms per case) | 18 ms (0.4 ms per case) |
+| Rendering: chen_eer (31 cases) | 747 ms (24 ms per case) | 107 ms (3.4 ms per case) | 19 ms (0.6 ms per case) |
 
 The [landing page](https://ekalinin.github.io/gopuml/) has a
 [playground](https://ekalinin.github.io/gopuml/#playground) where you can
@@ -52,7 +52,7 @@ supported diagram type apart from dot diagrams.
 | Timing | yes | yes | no |
 | Salt | yes | yes | no |
 | Chen EER | yes | yes | no |
-| Dot | yes, with `PLANTUML_SECURITY_PROFILE=INTERNET_WITH_DOTSVG` or `INSECURE` | yes (gopuml v0.5.0 needs a named `dot`) | no |
+| Dot | yes, with `PLANTUML_SECURITY_PROFILE=INTERNET_WITH_DOTSVG` or `INSECURE` | yes | no |
 | JSON | yes | yes | no |
 | YAML | yes | yes | no |
 | HCL | yes | yes | no |
@@ -75,7 +75,7 @@ reported with an explicit
 
 Compatibility is measured against upstream PlantUML v1.2026.9 with a
 conformance suite of 1050 cases (upstream's Vega test corpus plus curated
-cases). The current source passes 1003 cases, with 43 documented known differences
+cases). Of these, 1003 pass, with 43 documented known differences
 (`testdata/conformance/known-differences.yaml`) and 4 cases of diagram types
 that are not supported yet. Most SVG outputs are byte-identical to upstream's,
 except the encoded source in `<?plantuml-src ...?>`, which uses a different
@@ -83,31 +83,31 @@ deflate implementation and decodes to the same text.
 
 ## Installation
 
-Each [release](https://github.com/ekalinin/gopuml/releases) has an archive of
-the command line for linux, macOS and windows on amd64 and arm64
-(`gopuml_<version>_<os>_<arch>.tar.gz`, `.zip` on windows), with `LICENSE`,
-`NOTICE` and this README, an archive of the WebAssembly module
-(`gopuml_<version>_wasm.tar.gz`, with `LICENSE` and `NOTICE` in the releases
-after v0.1.0), and `checksums.txt` with the SHA-256 of every archive.
+The [release](https://github.com/ekalinin/gopuml/releases) includes CLI
+archives for Linux, macOS and Windows on amd64 and arm64
+(`gopuml_<version>_<os>_<arch>.tar.gz`, `.zip` on Windows), a standalone
+WebAssembly archive and a separate playground archive. Each archive includes
+`LICENSE` and `NOTICE`. The CLI archives also contain this README.
+`checksums.txt` lists the SHA-256 of every archive.
 Download the archive of your system and `checksums.txt` from the release page,
 or with the GitHub CLI:
 
 ```sh
-gh release download v0.5.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt
+gh release download v0.6.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt
 ```
 
 or with `curl`:
 
 ```sh
-curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.5.0/gopuml_0.5.0_darwin_arm64.tar.gz
-curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.5.0/checksums.txt
+curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.6.0/gopuml_0.6.0_darwin_arm64.tar.gz
+curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.6.0/checksums.txt
 ```
 
 then check and unpack it:
 
 ```sh
 shasum -a 256 --ignore-missing -c checksums.txt   # sha256sum on linux
-tar xzf gopuml_0.5.0_darwin_arm64.tar.gz plantuml
+tar xzf gopuml_0.6.0_darwin_arm64.tar.gz plantuml
 ./plantuml --version
 ```
 
@@ -121,7 +121,7 @@ xattr -d com.apple.quarantine plantuml
 With Go 1.26 or later, the command line can also be installed from source:
 
 ```sh
-go install github.com/ekalinin/gopuml/cmd/plantuml@v0.5.0
+go install github.com/ekalinin/gopuml/cmd/plantuml@v0.6.0
 ```
 
 ## Building
@@ -229,12 +229,12 @@ const result = await plantuml.render('@startuml\nAlice -> Bob\n@enduml', { forma
 // result.data is a Uint8Array; result.error is null or { kind, message, line }.
 ```
 
-The standalone WASM archive includes the standard library and works offline
-after the module loads. The separate `gopuml_<version>_playground.tar.gz`
-archive builds the same renderer with external standard-library data. Its
-loader reads the required source, sprite or other channel on first use, from
-the same site in a browser or from local files in Node.js. Keep the archive
-layout intact. `make site` uses this build for the editor and its previews.
+The standalone `gopuml_<version>_wasm.tar.gz` archive includes the standard
+library and works offline after the module loads. The separate
+`gopuml_<version>_playground.tar.gz` archive ships the same renderer with
+external standard-library files. Its loader reads each file on first use
+from the same site in a browser or from local files in Node.js. Keep the
+archive layout intact. `make site` uses this build for the editor and its previews.
 Releases through v0.5.0 provide the standalone archive only.
 
 The module runs in the `SANDBOX` security profile. User-supplied includes come from
@@ -272,13 +272,11 @@ needs the `INTERNET_WITH_DOTSVG` or `INSECURE` security profile
 defaults of the command line, the library, the server and the WebAssembly
 module, it is upstream's "This feature has been suppressed" notice.
 
-Source builds use gogv v0.5.0 to draw `@startdot` PNGs in every security
+gopuml uses gogv v0.5.0 to draw `@startdot` PNGs in every security
 profile, including `SANDBOX` in WebAssembly. The built-in renderer draws at
 96 dpi with embedded Liberation fonts covering Basic Latin, Latin-1
 Supplement, Latin Extended-A, Greek and Cyrillic. Other characters occupy
 space but appear blank. A named `dot` still supplies its own `-Tpng` output.
-The gopuml v0.5.0 release bundles gogv v0.2.0 and requires a named `dot`
-for these PNGs.
 
 ## Conformance suite
 
