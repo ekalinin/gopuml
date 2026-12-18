@@ -29,6 +29,10 @@ func (m *TextBlockMemoized) Dimension(stringBounder font.StringBounder,
 	currentCaller := reflect.TypeOf(stringBounder)
 	if m.cached == nil || m.lastCaller != currentCaller {
 		d := slow(stringBounder)
+		// A cancelled nested measurement can return a placeholder size.
+		if stringBounder.Context().Err() != nil {
+			return d
+		}
 		m.cached = &d
 		m.lastCaller = currentCaller
 	}

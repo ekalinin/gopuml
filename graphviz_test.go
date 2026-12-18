@@ -6,6 +6,7 @@ package gopuml
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"image/png"
@@ -31,6 +32,14 @@ const classSource = "@startuml\nclass A\nclass B\nA --> B\n@enduml\n"
 const gogvDotEnv = "GOPUML_TEST_GOGV_DOT"
 
 func TestMain(m *testing.M) {
+	// The nested layout test observes the start and termination of its
+	// dot process through the lifetime of this connection.
+	if url := os.Getenv("GOPUML_TEST_WAIT_DOT"); url != "" {
+		if resp, err := http.Get(url); err == nil {
+			resp.Body.Close()
+		}
+		os.Exit(1)
+	}
 	if os.Getenv(gogvDotEnv) != "" {
 		src, err := io.ReadAll(os.Stdin)
 		if err == nil {
@@ -205,6 +214,54 @@ func TestRenderCancelledContext(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 1500*time.Millisecond {
 		t.Errorf("the built-in layout was not stopped: the render took %s", elapsed)
+	}
+}
+
+func TestEmbeddedRenderContext(t *testing.T) {
+	const src = "@startuml\nAlice -> Bob\nnote right\n{{\nclass Nested\nNested --> Other\n}}\nend note\n@enduml\n"
+	inspect := func(opts *Options) *Block {
+		t.Helper()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		blocks, err := Inspect(ctx, src, opts)
+		if err != nil || len(blocks) != 1 {
+			t.Fatalf("inspect: %d blocks, error %v", len(blocks), err)
+		}
+		return blocks[0]
+	}
+	t.Setenv("GRAPHVIZ_DOT", "")
+	var buf bytes.Buffer
+	if _, err := inspect(nil).Render(t.Context(), &buf, 0, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, data, _ := strings.Cut(buf.String(), "data:image/svg+xml;base64,")
+	encoded, _, _ := strings.Cut(data, `"`)
+	svg, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || !bytes.Contains(svg, []byte(">Nested</text>")) {
+		t.Fatalf("missing nested class after Inspect ended: %v, %.200s", err, svg)
+	}
+
+	for _, format := range []Format{SVG, PNG} {
+		t.Run(format.String(), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				cancel()
+				select {
+				case <-r.Context().Done():
+				case <-time.After(3 * time.Second):
+					t.Error("nested dot process still running after cancellation")
+				}
+			}))
+			defer server.Close()
+			path := fakeDot(t, "cat >/dev/null\nGOPUML_TEST_WAIT_DOT="+server.URL+" exec '"+os.Args[0]+"'")
+			block := inspect(&Options{DotPath: path})
+			var out bytes.Buffer
+			res, err := block.Render(ctx, &out, 0, &Options{Format: format})
+			if !errors.Is(err, context.Canceled) || res != nil || out.Len() != 0 {
+				t.Fatalf("cancelled nested layout: error %v, result %v, wrote %d bytes", err, res, out.Len())
+			}
+		})
 	}
 }
 

@@ -5,6 +5,7 @@
 package klimt
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"regexp"
@@ -35,9 +36,9 @@ type embeddedDiagram struct {
 
 var _ Atom = (*embeddedDiagram)(nil)
 
-func (e *embeddedDiagram) imageSvg() (string, error) {
+func (e *embeddedDiagram) imageSvg(ctx context.Context) (string, error) {
 	if e.svg == nil {
-		data, err := e.render(e.lines, e.previous, true)
+		data, err := e.render(ctx, e.lines, e.previous, true)
 		if err != nil {
 			return "", err
 		}
@@ -47,9 +48,9 @@ func (e *embeddedDiagram) imageSvg() (string, error) {
 	return *e.svg, nil
 }
 
-func (e *embeddedDiagram) portableImage() (PortableImage, error) {
+func (e *embeddedDiagram) portableImage(ctx context.Context) (PortableImage, error) {
 	if e.image == nil {
-		data, err := e.render(e.lines, e.previous, false)
+		data, err := e.render(ctx, e.lines, e.previous, false)
 		if err != nil {
 			return nil, err
 		}
@@ -69,11 +70,11 @@ func (e *embeddedDiagram) portableImage() (PortableImage, error) {
 func (e *embeddedDiagram) CalculateDimension(stringBounder font.StringBounder) geom.XDimension2D {
 	return e.Dimension(stringBounder, func(stringBounder font.StringBounder) geom.XDimension2D {
 		if stringBounder.MatchesProperty("SVG") {
-			if svg, err := e.imageSvg(); err == nil {
+			if svg, err := e.imageSvg(stringBounder.Context()); err == nil {
 				image := NewUImageSvg(svg, 1)
 				return geom.NewXDimension2D(image.Width(), image.Height())
 			}
-		} else if image, err := e.portableImage(); err == nil {
+		} else if image, err := e.portableImage(stringBounder.Context()); err == nil {
 			return geom.NewXDimension2D(float64(image.Width()), float64(image.Height()))
 		}
 		return geom.NewXDimension2D(42, 42)
@@ -88,13 +89,14 @@ func (e *embeddedDiagram) Neutrons() []*Neutron { return atomNeutrons(e) }
 
 // DrawU draws the rendered diagram.
 func (e *embeddedDiagram) DrawU(ug UGraphic) {
+	ctx := ug.StringBounder().Context()
 	if ug.MatchesProperty("SVG") {
-		if svg, err := e.imageSvg(); err == nil {
+		if svg, err := e.imageSvg(ctx); err == nil {
 			ug.Draw(NewUImageSvg(svg, 1))
 		}
 		return
 	}
-	if image, err := e.portableImage(); err == nil {
+	if image, err := e.portableImage(ctx); err == nil {
 		ug.Draw(NewUImage(NewPixelImage(image, AffineTransformBilinear)))
 	}
 }

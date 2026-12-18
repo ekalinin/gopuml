@@ -4,6 +4,7 @@
 package core
 
 import (
+	"context"
 	"io/fs"
 	"maps"
 	"slices"
@@ -59,7 +60,7 @@ type RenderContext struct {
 // "@start<type>" to "@end<type>", as upstream's EmbeddedDiagram builds and
 // exports a BlockUml: previous are the skinparam values of the embedding
 // diagram, and the image is SVG when svg is true, PNG otherwise.
-type EmbeddedDiagramRenderer func(lines []string, previous map[string]string, svg bool) ([]byte, error)
+type EmbeddedDiagramRenderer func(ctx context.Context, lines []string, previous map[string]string, svg bool) ([]byte, error)
 
 // NewRenderContext returns a context with upstream's defaults.
 func NewRenderContext() *RenderContext {

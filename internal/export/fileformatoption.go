@@ -6,6 +6,8 @@
 package export
 
 import (
+	"context"
+
 	"github.com/ekalinin/gopuml/internal/klimt"
 	"github.com/ekalinin/gopuml/internal/klimt/color"
 	"github.com/ekalinin/gopuml/internal/klimt/font"
@@ -20,6 +22,7 @@ type optString struct {
 // FileFormatOption is an output format with its parameters. The With
 // methods return a changed copy, as upstream.
 type FileFormatOption struct {
+	ctx                 context.Context
 	fileFormat          font.FileFormat
 	withMetadata        bool
 	useRedForError      bool
@@ -47,6 +50,13 @@ func NewFileFormatOptionMetadata(fileFormat font.FileFormat, withMetadata bool) 
 		decimal: -1}
 }
 
+// WithContext binds measurement and drawing to this export. Either phase
+// can render an embedded diagram through its string bounder.
+func (o FileFormatOption) WithContext(ctx context.Context) FileFormatOption {
+	o.ctx = ctx
+	return o
+}
+
 // DefaultStringBounder returns the text measurer of the format, upstream's
 // FileFormat.getDefaultStringBounder. charSizeHack nil means none. Formats
 // whose measurer is not ported yet (SVG_DETERMINISTIC and LATEX
@@ -56,7 +66,9 @@ func (o FileFormatOption) DefaultStringBounder(charSizeHack font.SvgCharSizeHack
 	pragma *klimt.Pragma) (font.StringBounder, error) {
 	switch o.fileFormat {
 	case font.FormatSVG:
-		return font.NewStringBounderSvg(charSizeHack), nil
+		b := font.NewStringBounderSvg(charSizeHack)
+		b.Operation = o.ctx
+		return b, nil
 	case font.FormatLATEX, font.FormatLATEXNoPreamble, font.FormatLATEXDeterministic, font.FormatSVGDeterministic:
 		return nil, notImplemented(o.fileFormat, "StringBounderFromWidthTable")
 	case font.FormatBraillePNG:
@@ -68,7 +80,9 @@ func (o FileFormatOption) DefaultStringBounder(charSizeHack font.SvgCharSizeHack
 	case font.FormatPDF:
 		return nil, notImplemented(o.fileFormat, "StringBounderOpenPdf")
 	}
-	return font.StringBounderAwt{}, nil
+	b := font.StringBounderAwt{}
+	b.Operation = o.ctx
+	return b, nil
 }
 
 // SvgLinkTarget returns the SVG link target; ok is false when it is not set.

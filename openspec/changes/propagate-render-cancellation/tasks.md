@@ -5,7 +5,7 @@
 
 ## 2. Nested work and HTTP
 
-- [ ] 2.1 Thread the current context through embedded measurement and drawing. Inspect a diagram containing a nested class graph, end inspection, render successfully with a new context, then cancel a separate nested render and verify its layout stops (design D2).
+- [x] 2.1 Thread the current context through embedded measurement and drawing. Inspect a diagram containing a nested class graph, end inspection, render successfully with a new context, then cancel a separate nested render and verify its layout stops (design D2).
 - [ ] 2.2 Use the real HTTP renderer with controlled slow work and a short handler deadline. Assert 503 and dependency termination, then render `Alice -> Bob` with status 200. Retain named dot and gogv cancellation controls (design D2).
 - [ ] 2.3 Document lifetime rules on the Go methods. Run the affected packages with `go test -race` and verify no cross-call cancellation (design D2).
 

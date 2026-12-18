@@ -4,6 +4,7 @@
 package klimt
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -640,6 +641,39 @@ func TestNotPortedPathsPanic(t *testing.T) {
 	})
 	if !strings.Contains(msg, "AtomMath") {
 		t.Errorf("message %q", msg)
+	}
+}
+
+func TestEmbeddedRetryAfterCancelledMeasurement(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	calls := 0
+	atom := &embeddedDiagram{render: func(op context.Context, _ []string, _ map[string]string, _ bool) ([]byte, error) {
+		calls++
+		if calls == 1 {
+			if op != ctx {
+				t.Fatal("measurement did not use its own context")
+			}
+			cancel()
+			return nil, op.Err()
+		}
+		if op != t.Context() {
+			t.Error("drawing did not use its own context")
+		}
+		return []byte(`<svg width="91" height="37"></svg>`), nil
+	}}
+	measure := font.NewStringBounderSvg(nil)
+	measure.Operation = ctx
+	atom.CalculateDimension(measure)
+
+	draw := font.NewStringBounderSvg(nil)
+	draw.Operation = t.Context()
+	atom.DrawU(LimitFinderCreate(draw, false))
+	if calls != 2 {
+		t.Fatalf("drawing did not retry the embedded diagram: %d calls", calls)
+	}
+	if dim := atom.CalculateDimension(draw); dim.Width() != 91 || dim.Height() != 37 {
+		t.Errorf("cached the cancelled measurement: %v", dim)
 	}
 }
 

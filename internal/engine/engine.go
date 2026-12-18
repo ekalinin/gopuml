@@ -277,12 +277,12 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 	if err := ctx.Err(); err != nil {
 		return ImageData{}, err
 	}
+	fo := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata).WithContext(ctx)
+	if opt.DarkMode {
+		fo = fo.WithColorMapper(color.DarkModeMapper)
+	}
 	// Error, unsupported and welcome images.
 	if errdiagram.Handles(b.Diagram) {
-		fo := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata)
-		if opt.DarkMode {
-			fo = fo.WithColorMapper(color.DarkModeMapper)
-		}
 		data, err := errdiagram.Export(w, b.Diagram, errdiagram.Source{Data: b.Data, Raw: b.Raw}, fo)
 		if err != nil {
 			return ImageData{}, err
@@ -303,16 +303,15 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 	// Diagrams that draw themselves; an output format they do not support
 	// yet is reported as not drawable.
 	if d, ok := b.Diagram.(DrawableDiagram); ok {
-		fo := export.NewFileFormatOptionMetadata(opt.Format, !opt.NoMetadata)
-		if opt.DarkMode {
-			fo = fo.WithColorMapper(color.DarkModeMapper)
-		}
 		var data export.ImageData
 		var err error
 		if dc, ok := d.(ContextDrawableDiagram); ok {
 			data, err = dc.ExportDiagramContext(ctx, w, page, fo)
 		} else {
 			data, err = d.ExportDiagram(w, page, fo)
+		}
+		if cause := ctx.Err(); cause != nil {
+			return ImageData{}, cause
 		}
 		if errors.Is(err, export.ErrNotImplemented) {
 			return ImageData{}, notDrawable{err}
