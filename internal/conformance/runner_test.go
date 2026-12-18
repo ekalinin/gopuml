@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -231,10 +232,16 @@ func TestKnownRejectionRequiresTypedCause(t *testing.T) {
 	check(StatusKnownPass)
 
 	// A different diagnostic on the same line is a new failure.
+	yaml := sequenceMeta("a", 100, 50)
+	yaml.Blocks[0].Type = "YAML"
+	ref.write("a/meta.json", yaml)
 	known["a"] = KnownDifference{ID: "a", Format: "svg", Kind: "error", Error: &ErrorMeta{Line: 2, Messages: []string{"Cannot load theme amiga"}}}
+	m.Blocks[0].Type = "ERROR"
 	m.Blocks[0].Error = &ErrorMeta{Line: 2, Messages: []string{"Cannot load theme amiga"}}
 	check(StatusKnown)
 	m.Blocks[0].Error.Messages[0] = "Syntax error"
+	check(StatusFail)
+	m.Blocks[0].Error.Messages[0] = "YAML diagrams are not supported yet"
 	check(StatusFail)
 }
 
@@ -253,6 +260,29 @@ func TestCompareDiagramPreprocAndKnown(t *testing.T) {
 	act.write("p/block0.preproc", "@startuml\nA -> B\n@enduml\n")
 	if res := newRunner(ref, act, known).CompareDiagram(&Case{ID: "p", Formats: []string{"preproc"}}); res.Status() != StatusKnownPass {
 		t.Fatalf("status %s, want known-pass", res.Status())
+	}
+}
+
+func TestSkippedComparisonKeepsException(t *testing.T) {
+	ref, act := newTree(t), newTree(t)
+	for _, tr := range []tree{ref, act} {
+		tr.write("a/meta.json", sequenceMeta("a", 100, 50))
+		tr.write("a/block0-page0.svg", svgHello)
+	}
+	c := &Case{ID: "a", Formats: []string{"svg", "png"}}
+	for _, k := range []KnownDifference{
+		{ID: "a", Format: "png", Kind: "size"},
+		{ID: "a", Format: "svg", Kind: "ssim"},
+	} {
+		known := map[string]KnownDifference{"a": k}
+		// Neither PNG references nor a rasterizer are available.
+		res := newRunner(ref, act, known).CompareDiagram(c)
+		if res.Status() != StatusPass || len(res.Formats) != 1 || res.Formats[0] != "svg" {
+			t.Fatalf("%s/%s: status %s, formats %v", k.Format, k.Kind, res.Status(), res.Formats)
+		}
+		if got := obsoleteDifferences([]CaseResult{res}, known); len(got) > 0 {
+			t.Errorf("skipped comparison marked obsolete: %v", got)
+		}
 	}
 }
 
@@ -344,21 +374,56 @@ func TestWriteReport(t *testing.T) {
 	if formats[0].Name != "svg" || formats[0].Cases != 4 || formats[0].Passed != 3 || formats[0].Known != 1 {
 		t.Fatalf("formats = %+v", formats)
 	}
+	known := map[string]KnownDifference{
+		"c1": *results[2].Known, "c2": *results[3].Known,
+		"deleted": {ID: "deleted", Format: "svg", Kind: "size"},
+	}
 	var b bytes.Buffer
-	if err := WriteReport(&b, "java", results); err != nil {
+	if err := WriteReport(&b, "go", results, obsoleteDifferences(results, known)); err != nil {
 		t.Fatal(err)
 	}
 	report := b.String()
 	for _, want := range []string{
-		"Implementation under test: java",
-		"| sequence | 2 | 1 | 0 | 1 | 0 | 50.0% |",
+		"Implementation under test: go",
+		"| Parity | Acceptance |",
+		"| sequence | 2 | 1 | 0 | 1 | 0 | 50.0% | 50.0% |",
+		"| svg | 4 | 3 | 1 | 0 | 0 | 75.0% | 100.0% |",
 		"- `s2`: txt: line 1 differs",
-		"- `c1`: needs smetana (resolved by add-smetana)",
-		"## Known differences that now pass (1)",
-		"- `c2`",
+		"- `c1` (svg/size): needs smetana (resolved by add-smetana)",
+		"## Obsolete known differences (2)",
+		"- `c2`: svg/size now passes",
+		"- `deleted`: case no longer exists",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("report lacks %q:\n%s", want, report)
+		}
+	}
+}
+
+func TestReportSupportedRates(t *testing.T) {
+	var results []CaseResult
+	for i := range 75 {
+		id := fmt.Sprintf("state/%d", i)
+		res := CaseResult{ID: id, Group: "state", Formats: []string{"svg"}}
+		if i >= 49 {
+			res.Known = &KnownDifference{ID: id, Format: "svg", Kind: "size", Reason: "layout"}
+			res.check("svg", "size", "", errors.New("too wide"))
+		}
+		results = append(results, res)
+	}
+	results = append(results, CaseResult{ID: "other", Group: "other", Formats: []string{"svg", "txt"}, Unsupported: []string{"other"}})
+	var b bytes.Buffer
+	if err := WriteReport(&b, "go", results, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"| state | 75 | 49 | 26 | 0 | 0 | 65.3% | 100.0% |",
+		"| svg | 76 | 49 | 26 | 0 | 1 | 65.3% | 100.0% |",
+		"| other | 1 | 0 | 0 | 0 | 1 | N/A | N/A |",
+		"| txt | 1 | 0 | 0 | 0 | 1 | N/A | N/A |",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("report lacks %q", want)
 		}
 	}
 }

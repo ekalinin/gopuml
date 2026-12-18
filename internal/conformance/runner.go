@@ -344,6 +344,12 @@ func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, r
 		caseType = c.Family
 	}
 	if reportsUnsupported(ref, act, caseType) {
+		// An exception covers a supported case. Losing support for the
+		// entire diagram is a regression.
+		if res.Known != nil {
+			res.fail("", prefix+"diagram with a known difference is now unsupported")
+			return
+		}
 		res.Unsupported = append(res.Unsupported, res.Group)
 		return
 	}
@@ -684,13 +690,12 @@ type Summary struct {
 	Cases, Passed, Known, Failed, Unsupported int
 }
 
-// Rate is the pass rate of the supported cases, counting known
-// differences as passing.
-func (s Summary) Rate() float64 {
-	if s.Cases == s.Unsupported {
-		return 1
+func (s Summary) rate(count int) string {
+	supported := s.Cases - s.Unsupported
+	if supported == 0 {
+		return "N/A"
 	}
-	return float64(s.Passed+s.Known) / float64(s.Cases-s.Unsupported)
+	return fmt.Sprintf("%.1f%%", 100*float64(count)/float64(supported))
 }
 
 // Summarize counts results per group and per format, sorted by name.
@@ -732,23 +737,45 @@ func Summarize(results []CaseResult) (groups, formats []Summary) {
 	return sorted(g), sorted(f)
 }
 
+// obsoleteDifferences is only meaningful on the full Go corpus. A skipped
+// comparison is not evidence that its exception can be removed.
+func obsoleteDifferences(results []CaseResult, known map[string]KnownDifference) []string {
+	seen := make(map[string]bool, len(results))
+	var obsolete []string
+	for i := range results {
+		r := &results[i]
+		seen[r.ID] = true
+		if r.Status() == StatusKnownPass {
+			obsolete = append(obsolete, fmt.Sprintf("`%s`: %s/%s now passes", r.ID, r.Known.Format, r.Known.Kind))
+		}
+	}
+	for id := range known {
+		if !seen[id] {
+			obsolete = append(obsolete, fmt.Sprintf("`%s`: case no longer exists", id))
+		}
+	}
+	slices.Sort(obsolete)
+	return obsolete
+}
+
 // WriteReport writes the Markdown conformance report.
-func WriteReport(w io.Writer, implementation string, results []CaseResult) error {
+func WriteReport(w io.Writer, implementation string, results []CaseResult, obsolete []string) error {
 	groups, formats := Summarize(results)
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Conformance report\n\n")
 	fmt.Fprintf(&b, "- Implementation under test: %s\n- Reference: PlantUML 1.2026.9 (MIT variant)\n- Cases: %d\n\n", implementation, len(results))
 	table := func(title string, rows []Summary) {
-		fmt.Fprintf(&b, "## %s\n\n| Name | Cases | Passed | Known differences | Failed | Not supported yet | Pass rate |\n|---|---|---|---|---|---|---|\n", title)
+		fmt.Fprintf(&b, "## %s\n\n| Name | Cases | Passed | Known differences | Failed | Not supported yet | Parity | Acceptance |\n|---|---|---|---|---|---|---|---|\n", title)
 		for _, s := range rows {
-			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d | %.1f%% |\n", s.Name, s.Cases, s.Passed, s.Known, s.Failed, s.Unsupported, s.Rate()*100)
+			fmt.Fprintf(&b, "| %s | %d | %d | %d | %d | %d | %s | %s |\n", s.Name, s.Cases, s.Passed, s.Known, s.Failed, s.Unsupported,
+				s.rate(s.Passed), s.rate(s.Passed+s.Known))
 		}
 		b.WriteString("\n")
 	}
 	table("By diagram type", groups)
 	table("By format", formats)
 
-	var failed, known, knownPass, unsupported []*CaseResult
+	var failed, known, unsupported []*CaseResult
 	for i := range results {
 		switch results[i].Status() {
 		case StatusUnsupported:
@@ -757,8 +784,6 @@ func WriteReport(w io.Writer, implementation string, results []CaseResult) error
 			failed = append(failed, &results[i])
 		case StatusKnown:
 			known = append(known, &results[i])
-		case StatusKnownPass:
-			knownPass = append(knownPass, &results[i])
 		}
 	}
 	fmt.Fprintf(&b, "## Failures (%d)\n\n", len(failed))
@@ -771,16 +796,16 @@ func WriteReport(w io.Writer, implementation string, results []CaseResult) error
 	}
 	fmt.Fprintf(&b, "\n## Known differences (%d)\n\n", len(known))
 	for _, r := range known {
-		fmt.Fprintf(&b, "- `%s`: %s", r.ID, r.Known.Reason)
+		fmt.Fprintf(&b, "- `%s` (%s/%s): %s", r.ID, r.Known.Format, r.Known.Kind, r.Known.Reason)
 		if r.Known.ResolvedBy != "" {
 			fmt.Fprintf(&b, " (resolved by %s)", r.Known.ResolvedBy)
 		}
 		b.WriteString("\n")
 	}
-	if len(knownPass) > 0 {
-		fmt.Fprintf(&b, "\n## Known differences that now pass (%d)\n\nRemove these entries from known-differences.yaml:\n\n", len(knownPass))
-		for _, r := range knownPass {
-			fmt.Fprintf(&b, "- `%s`\n", r.ID)
+	if len(obsolete) > 0 {
+		fmt.Fprintf(&b, "\n## Obsolete known differences (%d)\n\nRemove these entries from known-differences.yaml:\n\n", len(obsolete))
+		for _, msg := range obsolete {
+			fmt.Fprintf(&b, "- %s\n", msg)
 		}
 	}
 	_, err := io.WriteString(w, b.String())

@@ -283,13 +283,36 @@ space but appear blank. A named `dot` still supplies its own `-Tpng` output.
 `make conformance` renders every case with this implementation and compares
 the outputs with the references of upstream PlantUML, which `make reference`
 records in a Docker image (`tools/reference/Dockerfile`). The comparison
-writes `conformance-report.md`.
+writes `conformance-report.md`. For each diagram type and format, **parity**
+is the share of supported cases that match the reference. **Acceptance**
+also counts documented differences. Both rates exclude unsupported cases
+and show `N/A` if there are no supported cases.
 
-CI runs the suite on every pull request and every push to `main`, with every
-group required: a failing case that is not listed in
-`testdata/conformance/known-differences.yaml` fails the run. The report is
-attached to the run and shown in its summary. On a linux/amd64 host, these
-commands reproduce the CI run:
+Each entry in `testdata/conformance/known-differences.yaml` requires a
+unique case `id`, a `format`, a comparison `kind` and a `reason`. The optional
+`resolvedBy` names the follow-up change. A size exception for an SVG
+still fails on a missing label in that SVG or incorrect TXT output.
+
+| Format | Allowed kinds |
+| --- | --- |
+| `svg` | `size`, `ssim`, `text`, `handwritten`, `error` |
+| `png` | `size`, `ssim` |
+| `txt`, `utxt` | `text`, `unsupported-format` |
+| `preproc` | `text` |
+
+`handwritten` and `unsupported-format` require the corresponding renderer
+error. A missing file alone never qualifies. An `error` entry requires the
+exact `error.line` and single message in `error.messages`. Missing references,
+unexpected crashes and loss of support for a case with an exception
+always fail.
+
+CI requires all groups on every pull request and push to `main`. The full
+Go run fails on any uncovered difference, a deleted case with an exception
+or an excepted comparison that now passes. Skipped checks, filtered runs
+and the Java self-check cannot retire an exception. CI attaches the report
+and shows it in the run summary even on comparison failure.
+
+On a linux/amd64 host, these commands reproduce the CI run:
 
 ```sh
 make reference

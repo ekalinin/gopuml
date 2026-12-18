@@ -38,9 +38,16 @@ func TestConformance(t *testing.T) {
 		t.Fatal("-actual is required")
 	}
 	root := *flagRoot
-	known, err := LoadKnownDifferences(filepath.Join(root, "testdata/conformance/known-differences.yaml"))
+	required, err := requiredGroups(root)
 	if err != nil {
-		t.Fatal(err)
+		t.Error(err)
+	}
+	var known map[string]KnownDifference
+	if *flagImpl == "go" {
+		known, err = LoadKnownDifferences(filepath.Join(root, "testdata/conformance/known-differences.yaml"))
+		if err != nil {
+			t.Error(err) // Still compare and save the report without exceptions.
+		}
 	}
 	r := &Runner{
 		Reference: func(id string) string {
@@ -92,8 +99,12 @@ func TestConformance(t *testing.T) {
 		results = append(results, r.CompareHTTP(c))
 	}
 
+	var obsolete []string
+	if *flagImpl == "go" && required["all"] {
+		obsolete = obsoleteDifferences(results, known)
+	}
 	var report bytes.Buffer
-	if err := WriteReport(&report, *flagImpl, results); err != nil {
+	if err := WriteReport(&report, *flagImpl, results, obsolete); err != nil {
 		t.Fatal(err)
 	}
 	reportFile := *flagReport
@@ -109,9 +120,8 @@ func TestConformance(t *testing.T) {
 		t.Logf("%-14s %4d cases, %4d passed, %3d known, %3d failed", s.Name, s.Cases, s.Passed, s.Known, s.Failed)
 	}
 
-	required, err := requiredGroups(root)
-	if err != nil {
-		t.Fatal(err)
+	for _, msg := range obsolete {
+		t.Errorf("obsolete known difference: %s", msg)
 	}
 	for i := range results {
 		res := &results[i]
