@@ -100,6 +100,7 @@ func (b *benchcmp) main(stdout, stderr io.Writer) int {
 	if out, err := b.exec(root, "go", "test", "-c", "-o", head.bin, "."); err != nil {
 		return fail("building the commit: %v\n%s", err, out)
 	}
+rounds:
 	for round := range b.count {
 		order := []*side{base, head}
 		if round%2 == 1 {
@@ -114,10 +115,14 @@ func (b *benchcmp) main(stdout, stderr io.Writer) int {
 			if err == nil {
 				continue
 			}
-			if s == head {
-				return fail("running the commit's benchmark: %v\n%s", err, out)
-			}
 			s.failed = true
+			if s == head {
+				// A failed warm-up still leaves useful samples and a
+				// diagnostic. Save both before failing the comparison.
+				fmt.Fprintf(stderr, "benchcmp: running the commit's benchmark: %v\n%s", err, out)
+				notes = append(notes, failureNote(fmt.Sprintf("The commit run of round %d failed", round+1), err, out))
+				break rounds
+			}
 			notes = append(notes, failureNote(fmt.Sprintf("The base run of round %d failed", round+1), err, out))
 		}
 	}
@@ -139,6 +144,9 @@ func (b *benchcmp) main(stdout, stderr io.Writer) int {
 		}
 	}
 	stdout.Write(report.Bytes())
+	if head.failed {
+		return 2
+	}
 	if len(regressions(rows)) > 0 {
 		return 1
 	}

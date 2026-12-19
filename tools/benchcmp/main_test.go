@@ -332,12 +332,12 @@ func TestRunWithFailingBase(t *testing.T) {
 func TestRunWithFailingCommit(t *testing.T) {
 	for _, failing := range []string{"build", "run"} {
 		t.Run(failing, func(t *testing.T) {
-			b, _, calls := fakeBenchcmp(t, 2, func(name, dir string) (string, error) {
+			b, root, calls := fakeBenchcmp(t, 2, func(name, dir string) (string, error) {
 				switch {
 				case failing == "build" && name == "go" && !strings.HasSuffix(dir, filepath.Join(".cache", "benchcmp", "base")):
 					return "compile error", errors.New("exit status 1")
 				case failing == "run" && name == "head.test":
-					return "panic", errors.New("exit status 2")
+					return benchLine("sequence", 1, 2, 3) + "--- FAIL: BenchmarkRender/sequence/png\n", errors.New("exit status 1")
 				}
 				return benchLine("sequence", 1, 2, 3), nil
 			})
@@ -347,6 +347,14 @@ func TestRunWithFailingCommit(t *testing.T) {
 			}
 			if !strings.Contains(stderr.String(), "benchcmp: ") {
 				t.Errorf("stderr %q", stderr.String())
+			}
+			if failing == "run" {
+				for _, name := range []string{"report.md", "head.txt"} {
+					data, err := os.ReadFile(filepath.Join(root, ".cache", "benchcmp", name))
+					if err != nil || !strings.Contains(string(data), "--- FAIL: BenchmarkRender/sequence/png") {
+						t.Errorf("missing PNG failure in %s: %s, %v", name, data, err)
+					}
+				}
 			}
 			if last := (*calls)[len(*calls)-2]; last != "git worktree remove --force <root>/.cache/benchcmp/base @<root>" {
 				t.Errorf("worktree not removed after the failure: %s", last)
