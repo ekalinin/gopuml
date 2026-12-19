@@ -68,10 +68,11 @@ func checkBenchmarkJob(w *ciWorkflow) error {
 	summary := find("adds the table to the run summary after a failure too", func(s ciStep) bool {
 		return afterFailure(s) && strings.Contains(s.Run, ".cache/benchcmp/report.md") && strings.Contains(s.Run, "$GITHUB_STEP_SUMMARY")
 	})
-	upload := find("attaches the table to the run after a failure too", func(s ciStep) bool {
+	upload := find("attaches the table and samples to the run after a failure too", func(s ciStep) bool {
 		path, _ := s.With["path"].(string)
 		return afterFailure(s) && strings.HasPrefix(s.Uses, "actions/upload-artifact@") &&
-			s.With["name"] == "benchmark-report" && strings.Contains(path, ".cache/benchcmp/report.md")
+			s.With["name"] == "benchmark-report" && strings.Contains(path, ".cache/benchcmp/report.md") &&
+			strings.Contains(path, ".cache/benchcmp/base.txt") && strings.Contains(path, ".cache/benchcmp/head.txt")
 	})
 	if len(errs) == 0 && !(checkout < compare && compare < summary && compare < upload) {
 		errs = append(errs, errors.New("the steps are not in the order checkout, comparison, table"))
@@ -121,6 +122,7 @@ func TestBenchmarkWorkflow(t *testing.T) {
 		}},
 		{"summary skipped after a failure", func(w *ciWorkflow) { stepOf(w, isSummary).If = "success()" }},
 		{"upload skipped after a failure", func(w *ciWorkflow) { stepOf(w, isUpload).If = "success()" }},
+		{"no samples", func(w *ciWorkflow) { stepOf(w, isUpload).With["path"] = ".cache/benchcmp/report.md" }},
 	} {
 		w := parse()
 		m.mutate(w)

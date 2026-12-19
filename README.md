@@ -330,15 +330,24 @@ make conformance REQUIRE=all
 
 ## Performance check
 
-CI compares the render benchmark of every pull request with that of the
-commit it merges into, in its `benchmark` job (`tools/benchcmp`). Both are
-built and run in alternating rounds on the same runner, over the curated
-cases of the pull request. The table of the medians per diagram type is
-shown in the run summary and attached to the run as `benchmark-report`. The
-job fails when the median `B/op` or `allocs/op` of a diagram type is more
-than 5% above the base; `ns/op` is only shown, as it varies between runs on
-shared runners. A pull request that needs more allocations explains the
-increase in its description.
+The `benchmark` job compares every pull request with the commit it merges
+into. `tools/benchcmp` builds both commits and alternates their runs over
+six rounds on the same runner, using the curated cases of the pull request.
+The first comparison against an SVG-only base took about six minutes on
+darwin/arm64. CI allows 20 minutes for the job.
+
+Each row measures one complete pass over a type and format. For example,
+`sequence` renders all curated sequence cases as SVG. `sequence/png` renders
+only the sequence cases that list `png` in `formats`. A type without PNG
+cases has only its SVG row.
+
+The run summary shows medians and sample counts for the base and the pull
+request. The `benchmark-report` artifact contains the table and raw samples.
+A new row with no base result shows its measurements without a percentage
+change. Each matched row fails independently if median `B/op` or `allocs/op`
+increases by **more than 5%**. Changes in `ns/op` are informational because
+timing varies on shared runners. A pull request that needs more allocations
+explains the increase in its description.
 
 This command gives the same table locally, against `main`:
 

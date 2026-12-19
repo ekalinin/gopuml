@@ -57,6 +57,7 @@ func TestParseResults(t *testing.T) {
 goarch: amd64
 pkg: github.com/ekalinin/gopuml
 BenchmarkRender/sequence-4  12  98765432 ns/op  2000000 B/op  20000 allocs/op
+BenchmarkRender/sequence/png-8 7 12345678 ns/op 3000000 B/op 40000 allocs/op
 BenchmarkRender/class 5 1 ns/op 2 B/op 3 allocs/op
 BenchmarkRender/chen_eer-12 3 4 ns/op 5 B/op 6 allocs/op
 BenchmarkRender/nomem-4 10 7 ns/op
@@ -69,9 +70,10 @@ ok  	github.com/ekalinin/gopuml	1.234s
 		t.Fatal(err)
 	}
 	want := results{
-		"sequence": {{98765432, 2000000, 20000}},
-		"class":    {{1, 2, 3}},
-		"chen_eer": {{4, 5, 6}},
+		"sequence":     {{98765432, 2000000, 20000}},
+		"sequence/png": {{12345678, 3000000, 40000}},
+		"class":        {{1, 2, 3}},
+		"chen_eer":     {{4, 5, 6}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v, want %v", got, want)
@@ -98,7 +100,7 @@ func TestComparisonTable(t *testing.T) {
 	report, regressed := compareTexts(t,
 		benchLine("sequence", 1000000, 2000000, 20000),
 		benchLine("sequence", 900000, 1000000, 12000))
-	want := "| sequence | 1000000 (+0.0%, +0.0%) | 900000 (+0.0%, +0.0%) | -10.0% | 2000000 | 1000000 | -50.0% | 20000 | 12000 | -40.0% |  |"
+	want := "| sequence | 1/1 | 1000000 (+0.0%, +0.0%) | 900000 (+0.0%, +0.0%) | -10.0% | 2000000 | 1000000 | -50.0% | 20000 | 12000 | -40.0% |  |"
 	if got := tableRow(t, report, "sequence"); got != want {
 		t.Errorf("row\n got: %s\nwant: %s", got, want)
 	}
@@ -112,7 +114,7 @@ func TestTypeWithoutBaseResult(t *testing.T) {
 	// know, and a base without the benchmark.
 	head := benchLine("sequence", 1, 2, 3) + benchLine("timing", 1, 2, 3)
 	report, regressed := compareTexts(t, benchLine("sequence", 1, 2, 3), head)
-	want := "| timing |  | 1 (+0.0%, +0.0%) |  |  | 2 |  |  | 3 |  | no base result |"
+	want := "| timing | 0/1 |  | 1 (+0.0%, +0.0%) |  |  | 2 |  |  | 3 |  | no base result |"
 	if got := tableRow(t, report, "timing"); got != want {
 		t.Errorf("row\n got: %s\nwant: %s", got, want)
 	}
@@ -127,6 +129,43 @@ func TestTypeWithoutBaseResult(t *testing.T) {
 	}
 	if len(regressed) != 0 {
 		t.Errorf("regressions %v", regressed)
+	}
+}
+
+func TestPNGComparison(t *testing.T) {
+	const name = "sequence/png"
+	svg := benchLine("sequence", 100, 200, 200)
+	faster := benchLine("sequence", 90, 100, 100)
+	png := benchLine(name, 100, 100, 100)
+	report, regressed := compareTexts(t, svg, faster+png)
+	want := "| sequence/png | 0/1 |  | 100 (+0.0%, +0.0%) |  |  | 100 |  |  | 100 |  | no base result |"
+	if got := tableRow(t, report, name); got != want || len(regressed) != 0 {
+		t.Errorf("new PNG row %s, regressions %v", got, regressed)
+	}
+	report, _ = compareTexts(t, svg+png, faster)
+	if got := tableRow(t, report, name); !strings.HasSuffix(got, "| no commit result |") {
+		t.Errorf("missing PNG row: %s", got)
+	}
+	for _, tc := range []struct {
+		label             string
+		ns, bytes, allocs float64
+		regression        bool
+	}{
+		{"at threshold", 100, 105, 105, false},
+		{"bytes", 100, 106, 100, true},
+		{"allocations", 100, 100, 106, true},
+		{"time only", 120, 100, 100, false},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			report, regressed := compareTexts(t, svg+png, faster+benchLine(name, tc.ns, tc.bytes, tc.allocs))
+			var want []string
+			if tc.regression {
+				want = []string{name}
+			}
+			if !slices.Equal(regressed, want) || strings.HasSuffix(tableRow(t, report, name), "| regression |") != tc.regression {
+				t.Errorf("regressions %v, want %v in\n%s", regressed, want, report)
+			}
+		})
 	}
 }
 
@@ -156,7 +195,7 @@ func TestSlowerWithoutMoreAllocations(t *testing.T) {
 	report, regressed := compareTexts(t,
 		benchLine("class", 1000000, 2000000, 20000),
 		benchLine("class", 1200000, 2080000, 20800))
-	want := "| class | 1000000 (+0.0%, +0.0%) | 1200000 (+0.0%, +0.0%) | +20.0% | 2000000 | 2080000 | +4.0% | 20000 | 20800 | +4.0% |  |"
+	want := "| class | 1/1 | 1000000 (+0.0%, +0.0%) | 1200000 (+0.0%, +0.0%) | +20.0% | 2000000 | 2080000 | +4.0% | 20000 | 20800 | +4.0% |  |"
 	if got := tableRow(t, report, "class"); got != want {
 		t.Errorf("row\n got: %s\nwant: %s", got, want)
 	}
@@ -240,18 +279,22 @@ func TestRunAlternatesRoundsInTheRoot(t *testing.T) {
 }
 
 func TestRunExitsOneOnRegression(t *testing.T) {
-	b, _, _ := fakeBenchcmp(t, 1, func(name, dir string) (string, error) {
+	b, root, _ := fakeBenchcmp(t, 1, func(name, dir string) (string, error) {
 		switch name {
 		case "base.test":
-			return benchLine("class", 1, 100, 3), nil
+			return benchLine("class", 1, 100, 3) + benchLine("class/png", 1, 100, 3), nil
 		case "head.test":
-			return benchLine("class", 1, 106, 3), nil
+			return benchLine("class", 1, 90, 3) + benchLine("class/png", 1, 106, 3), nil
 		}
 		return "", nil
 	})
 	var stdout, stderr strings.Builder
 	if code := b.main(&stdout, &stderr); code != 1 || !strings.Contains(stdout.String(), "| regression |") {
 		t.Errorf("exit %d, report\n%s", code, stdout.String())
+	}
+	report, err := os.ReadFile(filepath.Join(root, ".cache", "benchcmp", "report.md"))
+	if err != nil || string(report) != stdout.String() || !strings.HasSuffix(tableRow(t, string(report), "class/png"), "| regression |") {
+		t.Errorf("missing PNG regression in saved report: %s, %v", report, err)
 	}
 }
 
@@ -289,12 +332,12 @@ func TestRunWithFailingBase(t *testing.T) {
 func TestRunWithFailingCommit(t *testing.T) {
 	for _, failing := range []string{"build", "run"} {
 		t.Run(failing, func(t *testing.T) {
-			b, _, calls := fakeBenchcmp(t, 2, func(name, dir string) (string, error) {
+			b, root, calls := fakeBenchcmp(t, 2, func(name, dir string) (string, error) {
 				switch {
 				case failing == "build" && name == "go" && !strings.HasSuffix(dir, filepath.Join(".cache", "benchcmp", "base")):
 					return "compile error", errors.New("exit status 1")
 				case failing == "run" && name == "head.test":
-					return "panic", errors.New("exit status 2")
+					return benchLine("sequence", 1, 2, 3) + "--- FAIL: BenchmarkRender/sequence/png\n", errors.New("exit status 1")
 				}
 				return benchLine("sequence", 1, 2, 3), nil
 			})
@@ -304,6 +347,14 @@ func TestRunWithFailingCommit(t *testing.T) {
 			}
 			if !strings.Contains(stderr.String(), "benchcmp: ") {
 				t.Errorf("stderr %q", stderr.String())
+			}
+			if failing == "run" {
+				for _, name := range []string{"report.md", "head.txt"} {
+					data, err := os.ReadFile(filepath.Join(root, ".cache", "benchcmp", name))
+					if err != nil || !strings.Contains(string(data), "--- FAIL: BenchmarkRender/sequence/png") {
+						t.Errorf("missing PNG failure in %s: %s, %v", name, data, err)
+					}
+				}
 			}
 			if last := (*calls)[len(*calls)-2]; last != "git worktree remove --force <root>/.cache/benchcmp/base @<root>" {
 				t.Errorf("worktree not removed after the failure: %s", last)
