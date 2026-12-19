@@ -8,16 +8,17 @@ Measures the cost of rendering the curated cases per diagram type, and compares 
 
 ### Requirement: Render benchmark
 
-The repository SHALL provide a Go benchmark that, for each diagram type of the curated conformance cases, renders the source of every case of that type to SVG, and reports the time, the allocated bytes and the number of allocations of one pass over the type. A case with fixtures SHALL render with its fixtures, as the conformance suite renders it.
+For each diagram type, the Go benchmark SHALL render all curated cases as SVG and separately render the subset listing PNG as PNG. Omit empty subsets. Each type and format SHALL report time, bytes and allocations per complete pass with the same fixtures as conformance.
 
 #### Scenario: One result per diagram type
 
 - **WHEN** `go test -run '^$' -bench BenchmarkRender -benchmem .` runs in the repository
 - **THEN** it prints one result for each diagram type of the curated cases, among them `sequence`, `class` and `timing`, each with `ns/op`, `B/op` and `allocs/op`
+- **AND** a type with PNG cases also reports a distinct PNG row covering just those inputs
 
 ### Requirement: Comparison with a base commit
 
-A command SHALL compare the render benchmark of the checked-out commit with that of a base commit, on the same machine: it SHALL build both, run them in alternating rounds over the curated cases of the checked-out commit, and write a Markdown table with, for each diagram type, the median `ns/op`, `B/op` and `allocs/op` of the base and of the commit and their change in percent. CI SHALL run the comparison for every pull request, with the commit the pull request merges into as the base, and SHALL add the table to the run summary and attach it to the run, whether the comparison passes or fails.
+Every PR SHALL compare the checked-out commit with its merge base parent on the same machine. Build both and alternate rounds on the checked-out corpus. Show medians for `ns/op`, `B/op` and `allocs/op` and percent changes per type and format in a Markdown table in the summary and attached report, including on failure. A legacy type-only row denotes SVG. Show a new PNG row without a delta when the base has no PNG measurement.
 
 #### Scenario: Comparison table
 
@@ -41,7 +42,7 @@ A command SHALL compare the render benchmark of the checked-out commit with that
 
 ### Requirement: Allocation regressions fail the comparison
 
-The comparison SHALL fail when the median `B/op` or the median `allocs/op` of a diagram type is more than 5% above that of the base, and the table SHALL mark each such type. A change of `ns/op` SHALL NOT fail the comparison.
+For each matched type and format the comparison SHALL fail and mark the row when median `B/op` or `allocs/op` rises by more than 5% relative to the base. A change only in `ns/op` SHALL NOT fail the comparison.
 
 #### Scenario: Allocation regression
 
@@ -52,3 +53,4 @@ The comparison SHALL fail when the median `B/op` or the median `allocs/op` of a 
 
 - **WHEN** the median `ns/op` of `class` is 20% above that of the base, and its `B/op` and `allocs/op` are less than 5% above
 - **THEN** the comparison passes and the table shows the `+20.0%` change of `ns/op`
+- **AND** if only the PNG row exceeds the allocation threshold the comparison fails and marks that PNG row even when SVG improves
