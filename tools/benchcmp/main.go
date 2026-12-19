@@ -3,7 +3,7 @@
 
 // Command benchcmp compares the render benchmark (BenchmarkRender of the
 // root package) of the checked-out commit with that of a base commit, on the
-// same machine, and fails when the allocations of a diagram type grow by
+// same machine, and fails when the allocations of a type and format grow by
 // more than a threshold.
 //
 // It adds a detached git worktree of the base under .cache/benchcmp/base,
@@ -13,7 +13,7 @@
 // that both render its curated cases. It writes their outputs to
 // .cache/benchcmp/base.txt and head.txt, and the table of the medians to
 // .cache/benchcmp/report.md and stdout. The exit status is 1 when the
-// median B/op or allocs/op of a diagram type is more than -threshold
+// median B/op or allocs/op of a type and format is more than -threshold
 // percent above the base, and 2 when the checked-out commit cannot be built
 // or run. A base that cannot be built or run is noted in the table and does
 // not fail the comparison.
@@ -47,7 +47,7 @@ func main() {
 	var b benchcmp
 	flag.StringVar(&b.base, "base", "", "base commit, as a git revision (required)")
 	flag.IntVar(&b.count, "count", 6, "rounds of each side")
-	flag.Float64Var(&b.threshold, "threshold", defaultThreshold, "increase of B/op or allocs/op, in percent, that fails a diagram type")
+	flag.Float64Var(&b.threshold, "threshold", defaultThreshold, "increase of B/op or allocs/op, in percent, that fails a type and format")
 	flag.Parse()
 	if b.base == "" || b.count < 1 || flag.NArg() > 0 {
 		flag.Usage()

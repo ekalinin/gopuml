@@ -17,8 +17,8 @@ import (
 // benchPrefix starts the lines of the sub-benchmarks of BenchmarkRender.
 const benchPrefix = "BenchmarkRender/"
 
-// defaultThreshold is the increase of the median B/op or allocs/op of a
-// diagram type, in percent, above which the type is a regression.
+// defaultThreshold is the increase of the median B/op or allocs/op of
+// one type and format, in percent, above which the row is a regression.
 const defaultThreshold = 5.0
 
 // metrics are the values of one benchmark result.
@@ -26,11 +26,12 @@ type metrics struct {
 	ns, bytes, allocs float64
 }
 
-// results holds the results of each diagram type, one per round.
+// results keeps the original benchmark keys: <type> for SVG, <type>/png
+// for PNG. Each key has one sample per round.
 type results map[string][]metrics
 
 // parseResults reads the BenchmarkRender lines of the output of
-// go test -bench: "BenchmarkRender/<type>[-<procs>] <n> <v> ns/op <v> B/op
+// go test -bench: "BenchmarkRender/<type>[/png][-<procs>] <n> <v> ns/op <v> B/op
 // <v> allocs/op". Other lines, and lines without the three values, are
 // ignored.
 func parseResults(r io.Reader) (results, error) {
@@ -137,16 +138,16 @@ func exceeds(base, head, threshold float64) bool {
 	return base > 0 && (head-base)*100 > threshold*base
 }
 
-// row is the comparison of one diagram type.
+// row compares one diagram type and format.
 type row struct {
 	typ        string
 	base, head summary
 	regression bool
 }
 
-// compare compares the sides type by type, sorted by name. A type is a
+// compare compares the sides by benchmark name, sorted by name. A row is a
 // regression when its median B/op or allocs/op is more than threshold
-// percent above that of the base; a type without a result on one side is
+// percent above that of the base; a row without a result on one side is
 // never one.
 func compare(base, head results, threshold float64) []row {
 	types := slices.Collect(maps.Keys(head))
@@ -168,7 +169,7 @@ func compare(base, head results, threshold float64) []row {
 	return rows
 }
 
-// regressions returns the types of the regressed rows.
+// regressions returns the names of the regressed rows.
 func regressions(rows []row) []string {
 	var out []string
 	for _, r := range rows {
@@ -190,12 +191,12 @@ type header struct {
 // regressions and the notes.
 func writeMarkdown(w io.Writer, h header, rows []row, notes []string) {
 	fmt.Fprintf(w, "# Render benchmark\n\n")
-	fmt.Fprintf(w, "Base: %s. Commit: %s. Rounds: %d. The comparison fails when the median `B/op` or `allocs/op` of a diagram type is more than %s above the base; `ns/op` does not fail it.\n\n",
+	fmt.Fprintf(w, "Base: %s. Commit: %s. Rounds: %d. A type alone denotes SVG and `/png` denotes PNG. Each row fails independently when median `B/op` or `allocs/op` is more than %s above the base. Time is informational.\n\n",
 		h.base, h.head, h.rounds, percent(h.threshold))
-	fmt.Fprintln(w, "| Type | ns/op base | ns/op commit | ns/op change | B/op base | B/op commit | B/op change | allocs/op base | allocs/op commit | allocs/op change | |")
-	fmt.Fprintln(w, "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
+	fmt.Fprintln(w, "| Benchmark | Samples (base/commit) | ns/op base | ns/op commit | ns/op change | B/op base | B/op commit | B/op change | allocs/op base | allocs/op commit | allocs/op change | Status |")
+	fmt.Fprintln(w, "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|")
 	for _, r := range rows {
-		cells := []string{r.typ,
+		cells := []string{r.typ, fmt.Sprintf("%d/%d", r.base.n, r.head.n),
 			nsCell(r.base), nsCell(r.head), changeCell(r, r.base.ns, r.head.ns),
 			valueCell(r.base, r.base.bytes), valueCell(r.head, r.head.bytes), changeCell(r, r.base.bytes, r.head.bytes),
 			valueCell(r.base, r.base.allocs), valueCell(r.head, r.head.allocs), changeCell(r, r.base.allocs, r.head.allocs),

@@ -5,7 +5,7 @@
 
 ## 2. Compare per-format rows
 
-- [ ] 2.1 Test parsing `BenchmarkRender/sequence/png-8` next to a legacy SVG row. Check an unmatched PNG baseline, a 5% increase, a 6% increase and a time-only increase. Only 6% must fail (design D2).
+- [x] 2.1 Test parsing `BenchmarkRender/sequence/png-8` next to a legacy SVG row. Check an unmatched PNG baseline, a 5% increase, a 6% increase and a time-only increase. Only 6% must fail (design D2).
 - [ ] 2.2 Run `make bench-compare BASE=HEAD^1` on a merge checkout or use the actual PR base locally. Confirm the report and raw samples contain separate SVG and PNG rows, and document the labels, job duration and threshold (design D2).
 
 ## 3. Integration
