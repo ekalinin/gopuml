@@ -42,7 +42,11 @@ test('the inventory contains exactly the redistributable data files', async () =
       if (file.endsWith('.spm') && file !== 'info.spm') bundled.push(entry.name + '/' + file);
     }
   }
-  const built = new URL('../../../../dist/playground/', import.meta.url);
+  // Check the files visitors receive, including when the site comes from an archive.
+  const wasm = new URL('../../../../dist/gopuml/wasm/', import.meta.url);
+  const bundles = (await readdir(wasm)).filter(name => /^[0-9a-f]{64}$/.test(name));
+  expect(bundles).toHaveLength(1);
+  const built = new URL(bundles[0] + '/', wasm);
   expect(JSON.parse(await readFile(new URL('stdlib.json', built)))).toEqual(bundled.sort());
   for (const name of bundled) {
     expect(Buffer.compare(await readFile(new URL('stdlib/' + name, built)), await readFile(new URL(name, root)))).toBe(0);

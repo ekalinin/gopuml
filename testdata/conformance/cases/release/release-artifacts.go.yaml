@@ -4,4 +4,4 @@ scenarios:
   - "release: License files of the WASM archive"
 package: .
 test: TestReleaseConfig
-why: Release configuration of this implementation, checked by parsing .goreleaser.yaml; the snapshot build and the published release are checked by hand.
+why: TestReleaseConfig checks .goreleaser.yaml. The snapshot workflow verifies the eight packaged archives with TestReleaseSnapshot.

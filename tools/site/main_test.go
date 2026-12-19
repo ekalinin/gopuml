@@ -9,6 +9,7 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -215,9 +216,15 @@ func archive(t *testing.T, files map[string]string) []byte {
 // release downloads, and 404 for everything else.
 func releaseServer(t *testing.T, files map[string][]byte) string {
 	t.Helper()
+	return releaseServerFor(t, "v0.1.0", files)
+}
+
+func releaseServerFor(t *testing.T, tag string, files map[string][]byte) string {
+	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		data, ok := files[strings.TrimPrefix(r.URL.Path, "/v0.1.0/")]
-		if !ok || !strings.HasPrefix(r.URL.Path, "/v0.1.0/") {
+		name, matches := strings.CutPrefix(r.URL.Path, "/"+tag+"/")
+		data, ok := files[name]
+		if !matches || !ok {
 			http.NotFound(w, r)
 			return
 		}
@@ -291,11 +298,17 @@ func TestDownloadMismatch(t *testing.T) {
 }
 
 func TestDownloadUnpublished(t *testing.T) {
+	// A snapshot must fail on a missing manifest. Only Pages treats
+	// errUnpublished as a reason to skip deployment.
+	base := releaseServer(t, nil)
+	if _, err := downloadModule(base, "v0.1.0"); !errors.Is(err, errUnpublished) {
+		t.Fatalf("missing checksums.txt: got %v, want errUnpublished", err)
+	}
 	src := sources(t)
 	output := githubOutput(t)
 	out := filepath.Join(t.TempDir(), "site")
 	var stdout bytes.Buffer
-	if err := run([]string{"-src", src, "-root", filepath.Dir(src), "-out", out, "-download", releaseServer(t, nil)}, &stdout); err != nil {
+	if err := run([]string{"-src", src, "-root", filepath.Dir(src), "-out", out, "-download", base}, &stdout); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.HasPrefix(stdout.String(), "::notice::release v0.1.0 is not published: ") {

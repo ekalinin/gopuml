@@ -328,6 +328,25 @@ make reference
 make conformance REQUIRE=all
 ```
 
+## Release archive check
+
+For pull requests that change packaging or its inputs, the read-only
+`snapshot` job builds all six CLI archives and both WASM archives. It checks
+their names, SHA-256 sums and contents, then runs the native CLI with
+`--version`. The Pages reader assembles the site from the playground archive.
+The browser tests exercise it at `/gopuml/` and compare renders with the
+standalone WASM archive. The job does not publish or deploy anything.
+
+To reproduce the check, use a fresh checkout with full Git history, the Go
+version in `go.mod`, GoReleaser v2, Node.js with npm, Python 3 and Chrome.
+**The first command deletes the existing `dist/` directory.**
+
+```sh
+goreleaser release --snapshot --clean
+go test -count=1 -tags snapshot -run '^TestReleaseSnapshot$' -v . ./tools/site
+(cd tools/site/testdata/browser && npm ci --ignore-scripts && npm test)
+```
+
 ## Performance check
 
 The `benchmark` job compares every pull request with the commit it merges
