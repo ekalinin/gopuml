@@ -121,9 +121,8 @@ jobs:
           path: conformance-report.md
           if-no-files-found: ignore
 
-  # Compares the render benchmark of the pull request with that of the commit
-  # it merges into (tools/benchcmp): more allocations fail the job, the time
-  # is only shown. Runs take about 4 minutes.
+  # Compare each SVG and PNG benchmark with the commit the PR merges into.
+  # Only allocation regressions fail the comparison. Timings are informational.
   benchmark:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
