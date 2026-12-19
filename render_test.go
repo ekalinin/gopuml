@@ -6,6 +6,7 @@ package gopuml
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -303,11 +304,12 @@ const curatedCasesDir = "testdata/conformance/cases"
 // renderBenchmarkInput is one curated case, with the options that render it
 // as the conformance suite does.
 type renderBenchmarkInput struct {
-	source string
-	opts   *Options
+	c    *conformance.Case
+	opts *Options
 }
 
-// renderBenchmarkSets groups the curated cases by diagram type. A case with
+// renderBenchmarkSets keeps every case in its original SVG benchmark and
+// adds a separate PNG pass for cases that request it. A case with
 // fixtures (<name>.files) renders in that directory, under the name of its
 // file, as the CLI renders the copied case in tools/refgen.
 func renderBenchmarkSets(tb testing.TB) map[string][]renderBenchmarkInput {
@@ -324,42 +326,80 @@ func renderBenchmarkSets(tb testing.TB) map[string][]renderBenchmarkInput {
 			opts.Dir = fixtures
 			opts.Filename = path.Base(c.ID) + ".puml"
 		}
-		sets[c.Type] = append(sets[c.Type], renderBenchmarkInput{source: c.Source, opts: opts})
+		sets[c.Type] = append(sets[c.Type], renderBenchmarkInput{c, opts})
+		if slices.Contains(c.Formats, "png") {
+			png := *opts
+			png.Format = PNG
+			sets[c.Type+"/png"] = append(sets[c.Type+"/png"], renderBenchmarkInput{c, &png})
+		}
 	}
 	return sets
 }
 
-// BenchmarkRender renders the curated cases of each diagram type to SVG; one
-// operation renders every case of the type. The benchmark job of CI compares
-// it with the base of each pull request (tools/benchcmp).
+// warmUp checks the expected outcome of the first diagram outside the
+// measured loop. Some curated sources intentionally produce an error
+// image or contain no diagram at all.
+func (in renderBenchmarkInput) warmUp(tb testing.TB) {
+	tb.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata/conformance/reference", in.c.ID, "meta.json"))
+	if err != nil {
+		tb.Fatal(err)
+	}
+	var ref conformance.Meta
+	if err := json.Unmarshal(data, &ref); err != nil {
+		tb.Fatalf("%s: %v", in.c.ID, err)
+	}
+	var want error
+	switch {
+	case len(ref.Blocks) == 0:
+		want = ErrNoDiagram
+	case ref.Blocks[0].Error != nil:
+		want = ErrSyntax
+	case in.c.Type == "unsupported":
+		want = ErrUnsupportedDiagram
+	}
+	res, err := Render(tb.Context(), in.c.Source, in.opts)
+	if !errors.Is(err, want) {
+		tb.Fatalf("%s: got %v, want %v", in.c.ID, err, want)
+	}
+	if want == ErrNoDiagram {
+		return
+	}
+	if res == nil || len(res.Data) == 0 {
+		tb.Fatalf("%s: no %s output", in.c.ID, in.opts.Format)
+	}
+	if in.opts.Format == PNG && !bytes.HasPrefix(res.Data, []byte("\x89PNG\r\n\x1a\n")) {
+		tb.Fatalf("%s: missing PNG signature", in.c.ID)
+	}
+}
+
+// BenchmarkRender measures a complete pass over one type and format.
+// The benchmark job compares it with the base of each PR (tools/benchcmp).
 func BenchmarkRender(b *testing.B) {
 	sets := renderBenchmarkSets(b)
-	for _, typ := range slices.Sorted(maps.Keys(sets)) {
-		b.Run(typ, func(b *testing.B) {
-			pass := func() {
-				for _, in := range sets[typ] {
-					// Error images are part of the work: errors are not
-					// failures here.
-					Render(b.Context(), in.source, in.opts)
-				}
-			}
+	for _, name := range slices.Sorted(maps.Keys(sets)) {
+		b.Run(name, func(b *testing.B) {
+			set := sets[name]
 			// The first pass does the one-time setup of the process (command
 			// lists, standard library, fonts). The first call of b.Loop
 			// resets the timer and the allocation counters, so this pass is
 			// not measured, and B/op does not depend on how many passes the
 			// machine runs in the benchmark time.
-			pass()
+			for _, in := range set {
+				in.warmUp(b)
+			}
 			b.ReportAllocs()
 			for b.Loop() {
-				pass()
+				for _, in := range set {
+					Render(b.Context(), in.c.Source, in.opts)
+				}
 			}
 		})
 	}
 }
 
 // BenchmarkRenderSmallPNG renders a small sequence diagram to PNG, to measure
-// the allocations of PNG output locally. The benchmark job of CI runs
-// BenchmarkRender alone and does not compare it (issue #100).
+// the allocations of PNG output locally. CI runs the curated sets instead.
 func BenchmarkRenderSmallPNG(b *testing.B) {
 	opts := &Options{Format: PNG}
 	// Not measured, as the first pass of BenchmarkRender
@@ -396,34 +436,50 @@ func BenchmarkRenderSelectDiagram(b *testing.B) {
 }
 
 func TestRenderBenchmarkTypes(t *testing.T) {
-	// Spec scenario "One result per diagram type": the benchmark has a set
-	// for every type of the curated cases, with all the cases of the type.
+	// Spec scenario "One result per diagram type". Every case goes into
+	// the SVG pass, even when it has no SVG reference.
 	cases, err := conformance.LoadCases(os.DirFS(curatedCasesDir), ".")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int{}
+	want := map[string][]*conformance.Case{}
 	for _, c := range cases {
-		want[c.Type]++
+		want[c.Type] = append(want[c.Type], c)
+		if slices.Contains(c.Formats, "png") {
+			want[c.Type+"/png"] = append(want[c.Type+"/png"], c)
+		}
 	}
-	for _, typ := range []string{"sequence", "class", "timing", "unsupported", "welcome"} {
-		if want[typ] == 0 {
+	for _, typ := range []string{"sequence", "sequence/png", "class", "timing", "unsupported", "welcome"} {
+		if len(want[typ]) == 0 {
 			t.Errorf("no curated case of type %s", typ)
 		}
 	}
 	sets := renderBenchmarkSets(t)
 	if len(sets) != len(want) {
-		t.Errorf("%d sets, want %d types: %v", len(sets), len(want), slices.Sorted(maps.Keys(sets)))
+		t.Errorf("%d sets, want %d: %v", len(sets), len(want), slices.Sorted(maps.Keys(sets)))
 	}
-	for typ, n := range want {
-		if got := len(sets[typ]); got != n {
-			t.Errorf("%s: %d sources, want %d", typ, got, n)
+	for name, cases := range want {
+		set := sets[name]
+		if len(set) != len(cases) {
+			t.Errorf("%s: %d sources, want %d", name, len(set), len(cases))
+			continue
 		}
-	}
-	for typ, set := range sets {
-		res, _ := Render(t.Context(), set[0].source, set[0].opts)
-		if res == nil || len(res.Data) == 0 {
-			t.Errorf("%s: the first source renders nothing", typ)
+		format := SVG
+		if strings.HasSuffix(name, "/png") {
+			format = PNG
+		}
+		for i, c := range cases {
+			in := set[i]
+			if in.c.ID != c.ID || in.opts.Format != format {
+				t.Errorf("%s[%d]: want %s as %s", name, i, c.ID, format)
+			}
+			if c.ID == "sprites/color-sprite" {
+				dir := filepath.Join(curatedCasesDir, "sprites", "color-sprite.files")
+				if in.opts.Dir != dir || in.opts.Filename != "color-sprite.puml" {
+					t.Errorf("%s: lost fixture directory or file name for %s", name, c.ID)
+				}
+			}
+			in.warmUp(t)
 		}
 	}
 }

@@ -1,7 +1,7 @@
 ## 1. Measure the curated PNG cases
 
-- [ ] 1.1 Extend `TestRenderBenchmarkTypes` to derive expected PNG membership from case formats, including a fixture directory. Check an SVG-only case never enters the PNG set (design D1).
-- [ ] 1.2 Update `BenchmarkRender`, verify a sequence PNG signature and unchanged SVG options, then run `go test -run '^$' -bench '^BenchmarkRender$' -benchmem .` and check every nonempty group (design D1).
+- [x] 1.1 Extend `TestRenderBenchmarkTypes` to derive expected PNG membership from case formats, including a fixture directory. Check an SVG-only case never enters the PNG set (design D1).
+- [x] 1.2 Update `BenchmarkRender`, verify a sequence PNG signature and unchanged SVG options, then run `go test -run '^$' -bench '^BenchmarkRender$' -benchmem .` and check every nonempty group (design D1).
 
 ## 2. Compare per-format rows
 
