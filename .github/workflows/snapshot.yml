@@ -1,0 +1,49 @@
+name: snapshot
+
+# Exercise the release archives and the Pages reader without publishing.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/**"
+      - ".goreleaser.yaml"
+      - "go.mod"
+      - "go.sum"
+      - "*.go"
+      - "cmd/**"
+      - "internal/**"
+      - "tools/site/**"
+      - "site/**"
+      - "LICENSE"
+      - "NOTICE"
+      - "README.md"
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
+      - name: Package the snapshot
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean
+
+      - name: Verify the archives and assemble the site
+        run: go test -count=1 -tags snapshot -run '^TestReleaseSnapshot$' -v . ./tools/site
+
+      - name: Test the packaged playground in Chrome
+        working-directory: tools/site/testdata/browser
+        run: |
+          npm ci --ignore-scripts
+          npm test
