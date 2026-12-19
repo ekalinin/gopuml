@@ -6,6 +6,8 @@ package conformance
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,6 +143,108 @@ func TestCompareDiagramErrorLineAndCrashReport(t *testing.T) {
 	}
 }
 
+func TestKnownSizeDoesNotExcuseOtherFailures(t *testing.T) {
+	const id = "seq/a"
+	const svg = "seq/a/block0-page0.svg"
+	const txt = "block0-page0.atxt"
+	wide := strings.Replace(svgHello, `width="100"`, `width="120"`, 1)
+	config := newTree(t)
+	config.write("known.yaml", "- {id: seq/a, format: svg, kind: size, reason: layout}\n")
+	known, err := LoadKnownDifferences(filepath.Join(config.root, "known.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		want string
+	}{
+		{"size alone", StatusKnown},
+		{"missing text", StatusFail},
+		{"other format", StatusFail},
+		{"missing reference", StatusFail},
+		{"missing output", StatusFail},
+		{"crash", StatusFail},
+		{"crash report", StatusFail},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ref, act := newTree(t), newTree(t)
+			m := sequenceMeta(id, 100, 50, RenderMeta{File: new(txt)})
+			ref.write(id+"/meta.json", m)
+			if tc.name != "missing reference" {
+				ref.write(svg, svgHello)
+			}
+			ref.write(id+"/"+txt, "hello")
+			act.write(id+"/"+txt, "hello")
+			if tc.name != "missing output" {
+				act.write(svg, wide)
+			}
+			switch tc.name {
+			case "missing text":
+				act.write(svg, strings.Replace(wide, "hello", "", 1))
+			case "other format":
+				act.write(id+"/"+txt, "wrong")
+			case "crash":
+				m.Crash = "panic"
+			case "crash report":
+				m.Blocks[0].Renders[0].CrashReport = true
+			}
+			act.write(id+"/meta.json", m)
+			res := newRunner(ref, act, known).CompareDiagram(&Case{ID: id, Formats: []string{"svg", "txt"}})
+			if got := res.Status(); got != tc.want {
+				t.Fatalf("status %s, want %s: %v", got, tc.want, allFailures(&res))
+			}
+			if tc.name == "other format" {
+				_, formats := Summarize([]CaseResult{res})
+				if formats[0].Known != 1 || formats[1].Failed != 1 {
+					t.Errorf("want known SVG and failed TXT: %+v", formats)
+				}
+			}
+		})
+	}
+}
+
+func TestKnownRejectionRequiresTypedCause(t *testing.T) {
+	const name = "block0-page0.svg"
+	c := &Case{ID: "a", Formats: []string{"svg"}}
+	known := map[string]KnownDifference{"a": {ID: "a", Format: "svg", Kind: Handwritten}}
+	ref, act := newTree(t), newTree(t)
+	ref.write("a/meta.json", sequenceMeta("a", 100, 50))
+	m := sequenceMeta("a", 100, 50)
+	m.Blocks[0].Renders = nil
+	m.Blocks[0].Rejected = map[string]string{name: Handwritten}
+	check := func(want string) {
+		t.Helper()
+		act.write("a/meta.json", m)
+		got := newRunner(ref, act, known).CompareDiagram(c)
+		if got.Status() != want {
+			t.Fatalf("status %s, want %s: %v", got.Status(), want, allFailures(&got))
+		}
+	}
+	check(StatusFail) // Missing reference file.
+	ref.write("a/"+name, svgHello)
+	check(StatusKnown)
+	m.Blocks[0].Rejected = nil
+	check(StatusFail) // No reason for the missing output.
+	m.Blocks[0].Renders = []RenderMeta{{Status: 503}}
+	check(StatusFail)
+	m = sequenceMeta("a", 100, 50)
+	act.write("a/"+name, svgHello)
+	check(StatusKnownPass)
+
+	// A different diagnostic on the same line is a new failure.
+	yaml := sequenceMeta("a", 100, 50)
+	yaml.Blocks[0].Type = "YAML"
+	ref.write("a/meta.json", yaml)
+	known["a"] = KnownDifference{ID: "a", Format: "svg", Kind: "error", Error: &ErrorMeta{Line: 2, Messages: []string{"Cannot load theme amiga"}}}
+	m.Blocks[0].Type = "ERROR"
+	m.Blocks[0].Error = &ErrorMeta{Line: 2, Messages: []string{"Cannot load theme amiga"}}
+	check(StatusKnown)
+	m.Blocks[0].Error.Messages[0] = "Syntax error"
+	check(StatusFail)
+	m.Blocks[0].Error.Messages[0] = "YAML diagrams are not supported yet"
+	check(StatusFail)
+}
+
 func TestCompareDiagramPreprocAndKnown(t *testing.T) {
 	ref, act := newTree(t), newTree(t)
 	m := Meta{ID: "p", Blocks: []BlockMeta{{Type: "SEQUENCE", Pages: 1}}}
@@ -148,7 +252,7 @@ func TestCompareDiagramPreprocAndKnown(t *testing.T) {
 	act.write("p/meta.json", m)
 	ref.write("p/block0.preproc", "@startuml\nA -> B\n@enduml\n")
 	act.write("p/block0.preproc", "@startuml\nA -> C\n@enduml\n")
-	known := map[string]KnownDifference{"p": {ID: "p", Reason: "not yet", ResolvedBy: "later"}}
+	known := map[string]KnownDifference{"p": {ID: "p", Format: "preproc", Kind: "text", Reason: "not yet", ResolvedBy: "later"}}
 	res := newRunner(ref, act, known).CompareDiagram(&Case{ID: "p", Formats: []string{"preproc"}})
 	if res.Status() != StatusKnown || res.FormatPassed("preproc") {
 		t.Fatalf("status %s", res.Status())
@@ -156,6 +260,29 @@ func TestCompareDiagramPreprocAndKnown(t *testing.T) {
 	act.write("p/block0.preproc", "@startuml\nA -> B\n@enduml\n")
 	if res := newRunner(ref, act, known).CompareDiagram(&Case{ID: "p", Formats: []string{"preproc"}}); res.Status() != StatusKnownPass {
 		t.Fatalf("status %s, want known-pass", res.Status())
+	}
+}
+
+func TestSkippedComparisonKeepsException(t *testing.T) {
+	ref, act := newTree(t), newTree(t)
+	for _, tr := range []tree{ref, act} {
+		tr.write("a/meta.json", sequenceMeta("a", 100, 50))
+		tr.write("a/block0-page0.svg", svgHello)
+	}
+	c := &Case{ID: "a", Formats: []string{"svg", "png"}}
+	for _, k := range []KnownDifference{
+		{ID: "a", Format: "png", Kind: "size"},
+		{ID: "a", Format: "svg", Kind: "ssim"},
+	} {
+		known := map[string]KnownDifference{"a": k}
+		// Neither PNG references nor a rasterizer are available.
+		res := newRunner(ref, act, known).CompareDiagram(c)
+		if res.Status() != StatusPass || len(res.Formats) != 1 || res.Formats[0] != "svg" {
+			t.Fatalf("%s/%s: status %s, formats %v", k.Format, k.Kind, res.Status(), res.Formats)
+		}
+		if got := obsoleteDifferences([]CaseResult{res}, known); len(got) > 0 {
+			t.Errorf("skipped comparison marked obsolete: %v", got)
+		}
 	}
 }
 
@@ -212,28 +339,34 @@ func TestLoadKnownDifferences(t *testing.T) {
 	if m, err := LoadKnownDifferences(filepath.Join(tr.root, "missing.yaml")); err != nil || len(m) != 0 {
 		t.Fatalf("missing file: %v %v", m, err)
 	}
-	tr.write("k.yaml", "- id: a\n  reason: puma engine\n  resolvedBy: add-puma\n")
+	const entry = "- id: a\n  format: svg\n  kind: size\n  reason: puma engine\n  resolvedBy: add-puma\n"
+	tr.write("k.yaml", entry)
 	m, err := LoadKnownDifferences(filepath.Join(tr.root, "k.yaml"))
 	if err != nil || m["a"].ResolvedBy != "add-puma" {
 		t.Fatalf("%v %v", m, err)
 	}
-	tr.write("bad.yaml", "- id: a\n")
-	if _, err := LoadKnownDifferences(filepath.Join(tr.root, "bad.yaml")); err == nil {
-		t.Fatal("entry without reason must be rejected")
-	}
-	tr.write("dup.yaml", "- {id: a, reason: x}\n- {id: a, reason: y}\n")
-	if _, err := LoadKnownDifferences(filepath.Join(tr.root, "dup.yaml")); err == nil {
-		t.Fatal("duplicate entry must be rejected")
+	for _, bad := range []string{
+		entry + entry, "- {id: a, reason: too broad}", entry + "  kinds: [text]\n",
+		"- {id: a, format: svg, kind: size}", "- {id: a, format: svg, kind: error, reason: vague}",
+		"- {id: a, format: svg, kind: missing, reason: vague}", "- {id: a, format: txt, kind: size, reason: layout}",
+	} {
+		tr.write("bad.yaml", bad)
+		if _, err := LoadKnownDifferences(filepath.Join(tr.root, "bad.yaml")); err == nil {
+			t.Errorf("accepted invalid exception %q", bad)
+		}
 	}
 }
 
 func TestWriteReport(t *testing.T) {
 	results := []CaseResult{
 		{ID: "s1", Group: "sequence", Formats: []string{"svg"}},
-		{ID: "s2", Group: "sequence", Formats: []string{"svg", "txt"}, FormatFailures: map[string][]string{"txt": {"line 1 differs"}}},
-		{ID: "c1", Group: "class", Formats: []string{"svg"}, Failures: []string{"boom"}, Known: &KnownDifference{ID: "c1", Reason: "needs smetana", ResolvedBy: "add-smetana"}},
-		{ID: "c2", Group: "class", Formats: []string{"svg"}, Known: &KnownDifference{ID: "c2", Reason: "old"}},
+		{ID: "s2", Group: "sequence", Formats: []string{"svg", "txt"}},
+		{ID: "c1", Group: "class", Formats: []string{"svg"}, Known: &KnownDifference{ID: "c1", Format: "svg", Kind: "size", Reason: "needs smetana", ResolvedBy: "add-smetana"}},
+		{ID: "c2", Group: "class", Formats: []string{"svg"}, Known: &KnownDifference{ID: "c2", Format: "svg", Kind: "size", Reason: "old"}},
 	}
+	results[1].fail("txt", "line 1 differs")
+	results[2].check("svg", "size", "", errors.New("too wide"))
+	results[3].check("svg", "size", "", nil)
 	groups, formats := Summarize(results)
 	if len(groups) != 2 || groups[1].Name != "sequence" || groups[1].Passed != 1 || groups[1].Failed != 1 {
 		t.Fatalf("groups = %+v", groups)
@@ -241,21 +374,56 @@ func TestWriteReport(t *testing.T) {
 	if formats[0].Name != "svg" || formats[0].Cases != 4 || formats[0].Passed != 3 || formats[0].Known != 1 {
 		t.Fatalf("formats = %+v", formats)
 	}
+	known := map[string]KnownDifference{
+		"c1": *results[2].Known, "c2": *results[3].Known,
+		"deleted": {ID: "deleted", Format: "svg", Kind: "size"},
+	}
 	var b bytes.Buffer
-	if err := WriteReport(&b, "java", results); err != nil {
+	if err := WriteReport(&b, "go", results, obsoleteDifferences(results, known)); err != nil {
 		t.Fatal(err)
 	}
 	report := b.String()
 	for _, want := range []string{
-		"Implementation under test: java",
-		"| sequence | 2 | 1 | 0 | 1 | 0 | 50.0% |",
+		"Implementation under test: go",
+		"| Parity | Acceptance |",
+		"| sequence | 2 | 1 | 0 | 1 | 0 | 50.0% | 50.0% |",
+		"| svg | 4 | 3 | 1 | 0 | 0 | 75.0% | 100.0% |",
 		"- `s2`: txt: line 1 differs",
-		"- `c1`: needs smetana (resolved by add-smetana)",
-		"## Known differences that now pass (1)",
-		"- `c2`",
+		"- `c1` (svg/size): needs smetana (resolved by add-smetana)",
+		"## Obsolete known differences (2)",
+		"- `c2`: svg/size now passes",
+		"- `deleted`: case no longer exists",
 	} {
 		if !strings.Contains(report, want) {
 			t.Errorf("report lacks %q:\n%s", want, report)
+		}
+	}
+}
+
+func TestReportSupportedRates(t *testing.T) {
+	var results []CaseResult
+	for i := range 75 {
+		id := fmt.Sprintf("state/%d", i)
+		res := CaseResult{ID: id, Group: "state", Formats: []string{"svg"}}
+		if i >= 49 {
+			res.Known = &KnownDifference{ID: id, Format: "svg", Kind: "size", Reason: "layout"}
+			res.check("svg", "size", "", errors.New("too wide"))
+		}
+		results = append(results, res)
+	}
+	results = append(results, CaseResult{ID: "other", Group: "other", Formats: []string{"svg", "txt"}, Unsupported: []string{"other"}})
+	var b bytes.Buffer
+	if err := WriteReport(&b, "go", results, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"| state | 75 | 49 | 26 | 0 | 0 | 65.3% | 100.0% |",
+		"| svg | 76 | 49 | 26 | 0 | 1 | 65.3% | 100.0% |",
+		"| other | 1 | 0 | 0 | 0 | 1 | N/A | N/A |",
+		"| txt | 1 | 0 | 0 | 0 | 1 | N/A | N/A |",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("report lacks %q", want)
 		}
 	}
 }
