@@ -233,22 +233,25 @@ func TestReleaseConfig(t *testing.T) {
 	}
 }
 
-// releaseWorkflow is the part of the release workflow that
-// checkReleaseWorkflow reads.
+// releaseWorkflow describes the release and snapshot workflows.
 type releaseWorkflow struct {
 	On          map[string]any    `yaml:"on"`
 	Permissions map[string]string `yaml:"permissions"`
 	Jobs        map[string]struct {
-		Steps []workflowStep `yaml:"steps"`
+		If              string            `yaml:"if"`
+		Permissions     map[string]string `yaml:"permissions"`
+		ContinueOnError any               `yaml:"continue-on-error"`
+		Steps           []workflowStep    `yaml:"steps"`
 	} `yaml:"jobs"`
 }
 
 type workflowStep struct {
-	If              string         `yaml:"if"`
-	Uses            string         `yaml:"uses"`
-	Run             string         `yaml:"run"`
-	With            map[string]any `yaml:"with"`
-	ContinueOnError any            `yaml:"continue-on-error"`
+	If               string         `yaml:"if"`
+	Uses             string         `yaml:"uses"`
+	Run              string         `yaml:"run"`
+	WorkingDirectory string         `yaml:"working-directory"`
+	With             map[string]any `yaml:"with"`
+	ContinueOnError  any            `yaml:"continue-on-error"`
 }
 
 // checkReleaseWorkflow checks the contract of the release workflow
@@ -337,6 +340,93 @@ func TestReleaseWorkflow(t *testing.T) {
 		}
 		if checkReleaseWorkflow([]byte(mutated)) == nil {
 			t.Errorf("%s: the check passes", m.name)
+		}
+	}
+}
+
+// checkSnapshotWorkflow checks the read-only PR counterpart of the tag gate.
+func checkSnapshotWorkflow(data []byte) error {
+	var w releaseWorkflow
+	if err := yaml.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	pr, _ := w.On["pull_request"].(map[string]any)
+	paths, _ := pr["paths"].([]any)
+	if len(w.On) != 1 || len(pr) != 1 {
+		return errors.New("snapshots must run on pull requests filtered only by path")
+	}
+	for _, p := range []string{
+		".github/workflows/**", ".goreleaser.yaml", "go.mod", "go.sum", "*.go",
+		"cmd/**", "internal/**", "tools/site/**", "site/**", "LICENSE", "NOTICE", "README.md",
+	} {
+		if !slices.Contains(paths, any(p)) {
+			return fmt.Errorf("no snapshot for changes to %s", p)
+		}
+	}
+	for _, p := range paths {
+		if pattern, ok := p.(string); !ok || strings.HasPrefix(pattern, "!") {
+			return fmt.Errorf("invalid or excluded snapshot path %v", p)
+		}
+	}
+	job, ok := w.Jobs["snapshot"]
+	if !ok || len(w.Jobs) != 1 || job.If != "" || job.ContinueOnError != nil {
+		return errors.New("expected a single required snapshot job")
+	}
+	if len(w.Permissions) != 1 || w.Permissions["contents"] != "read" || job.Permissions != nil ||
+		strings.Contains(string(data), "secrets.") || strings.Contains(string(data), "github.token") {
+		return errors.New("snapshot must be read-only and run without publication credentials")
+	}
+	steps := job.Steps
+	if len(steps) != 5 {
+		return errors.New("expected checkout, Go, snapshot, archive tests and Chrome only")
+	}
+	for _, step := range steps {
+		if step.If != "" || step.ContinueOnError != nil {
+			return errors.New("snapshot steps must run and propagate failures")
+		}
+	}
+	if !strings.HasPrefix(steps[0].Uses, "actions/checkout@") || steps[0].With["fetch-depth"] != 0 || steps[0].With["persist-credentials"] != false {
+		return errors.New("snapshot needs full history without persisted credentials")
+	}
+	if !strings.HasPrefix(steps[1].Uses, "actions/setup-go@") || steps[1].With["go-version-file"] != "go.mod" {
+		return errors.New("snapshot must use the Go version in go.mod")
+	}
+	if !strings.HasPrefix(steps[2].Uses, "goreleaser/goreleaser-action@v") || steps[2].With["version"] != "~> v2" ||
+		steps[2].With["args"] != "release --snapshot --clean" {
+		return errors.New("expected a clean GoReleaser v2 snapshot")
+	}
+	if steps[3].Run != "go test -count=1 -tags snapshot -run '^TestReleaseSnapshot$' -v . ./tools/site" ||
+		steps[4].WorkingDirectory != "tools/site/testdata/browser" || strings.TrimSpace(steps[4].Run) != "npm ci --ignore-scripts\nnpm test" {
+		return errors.New("verify the archives and test the assembled site in Chrome")
+	}
+	return nil
+}
+
+func TestSnapshotWorkflow(t *testing.T) {
+	data, err := os.ReadFile(".github/workflows/snapshot.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkSnapshotWorkflow(data); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []struct{ name, old, new string }{
+		{"runs on tags", "pull_request:", "push:"},
+		{"misses library assets", "internal/**", "internal/**/*.go"},
+		{"excludes library assets", "internal/**", "internal/**\"\n      - \"!internal/stdlib/**"},
+		{"misses hooks", "tools/site/**", "tools/site/*.go"},
+		{"write access", "contents: read", "contents: write"},
+		{"job permissions", "runs-on:", "permissions: {pages: write}\n    runs-on:"},
+		{"token", "runs-on:", "env: {GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}\n    runs-on:"},
+		{"publishes", "release --snapshot --clean", "release --clean"},
+		{"ignores failures", "runs-on:", "continue-on-error: true\n    runs-on:"},
+		{"skips site tests", ". ./tools/site", "."},
+		{"local rebuild", "npm test", "make site"},
+		{"deployment", "npm test", "npm test\n      - uses: actions/deploy-pages@v5"},
+	} {
+		mutated := strings.ReplaceAll(string(data), m.old, m.new)
+		if mutated == string(data) || checkSnapshotWorkflow([]byte(mutated)) == nil {
+			t.Errorf("%s: mutation missing or accepted", m.name)
 		}
 	}
 }

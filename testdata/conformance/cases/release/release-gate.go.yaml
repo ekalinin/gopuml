@@ -3,4 +3,4 @@ scenarios:
   - "release: Failing tests"
 package: .
 test: TestReleaseWorkflow
-why: Release workflow of this implementation, checked by parsing .github/workflows/release.yml; a failing step stops the job before GoReleaser.
+why: TestReleaseWorkflow checks the tag-only release gate. TestSnapshotWorkflow checks read-only PR verification without publishing.
