@@ -237,6 +237,13 @@ from the same site in a browser or from local files in Node.js. Keep the
 archive layout intact. `make site` uses this build for the editor and its previews.
 Releases through v0.5.0 provide the standalone archive only.
 
+In the browser, the playground built from this checkout allows 30 seconds
+per library file, including the response body. A failed download leaves
+the source editable and hides the incomplete result. Edit again to retry
+the missing file. Successfully loaded files stay available in the tab.
+If a newer edit is waiting, the editor cancels the old download after
+600 ms without further input and renders the latest source.
+
 The module runs in the `SANDBOX` security profile. User-supplied includes come from
 the `files` option. A denied URL reports `access-denied` and a missing host
 file reports `syntax`. Both errors include the source line. A failed DOT

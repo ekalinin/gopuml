@@ -21,6 +21,6 @@ Out of scope:
 
 ## Impact
 
-- **Code:** `cmd/plantuml-wasm/playground.mjs`, `site/page.mjs` and the Chrome suite.
-- **Conformance:** Extend delayed-read and retry checks. Use the pending `load-playground-stdlib-on-demand` playground delta as the baseline.
+- **Code:** `cmd/plantuml-wasm/playground.mjs`, `site/page.mjs`, `site/playground.mjs` and the Chrome suite.
+- **Conformance:** Extend delayed-read and retry checks in the synchronized `landing-page` specification.
 - **Compatibility:** Keep immediate static previews, serial render ownership, existing module loading and offline standalone support.

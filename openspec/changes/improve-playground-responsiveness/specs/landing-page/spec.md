@@ -2,7 +2,7 @@
 
 ### Requirement: Playground
 
-The playground SHALL show each selected example's source and downloadable SVG. It SHALL render edits with the named release in the browser, show pending state, identify supported types, show error details and line for invalid source and offer only a matching successful download. Each library read SHALL have a finite deadline covering its body. A timeout SHALL allow retry on the next edit and release queued work.
+The playground SHALL show each selected example's source and downloadable SVG. It SHALL render edits in the browser with the named release's WASM, show pending state, identify supported types, show error details and line for invalid source and offer only a matching successful download. Each browser library read SHALL have a deadline covering its body. Failed reads SHALL allow retry on the next edit. A newer edit SHALL be able to interrupt a stalled read before its deadline.
 
 #### Scenario: Sequence diagram
 
@@ -38,4 +38,4 @@ The playground SHALL show each selected example's source and downloadable SVG. I
 - **AND** if the visitor next adds `!include <tupadr3/font-awesome/server>` and the required source or sprite asset fails to load, the editor reports a library download error, keeps the source and offers no partial SVG or download
 - **AND** after the connection recovers, the next edit using the same include retries the failed asset in the same tab and offers the complete matching SVG
 - **AND** if a library response never completes, its timeout restores editing progress and offers no partial download
-- **AND** if the user has already replaced that edit with `Alice -> Bob : plain`, the editor renders and offers the plain SVG automatically without showing a stale timeout or needing a new keystroke
+- **AND** if the user has already replaced that edit with `Alice -> Bob : plain`, the editor cancels the stalled read before its deadline and offers the matching plain SVG without showing a stale error or needing another keystroke
