@@ -13,5 +13,5 @@
 
 - [x] 3.1 Run `make test wasm`. Check that all existing scenarios still have cases (design D2).
 - [x] 3.2 Check `README.md` counts against `conformance-report.md` and the format table against `site/index.html`, then run `make lint` and `make provenance` (design D2).
-- [ ] 3.3 With user approval, push the isolated branch, open a PR and verify the `test` and `conformance` jobs pass (design D2).
+- [x] 3.3 With user approval, push the isolated branch, open a PR and verify the `test` and `conformance` jobs pass (design D2).
 - [x] 3.4 Run `openspec validate improve-playground-responsiveness --strict` and resolve any diagnostics (design D2).
