@@ -17,9 +17,19 @@ async function readAsset(url) {
     const { readFile } = await import('node:fs/promises');
     return readFile(url);
   }
-  const response = await fetch(url, { mode: 'same-origin', redirect: 'error' });
-  if (!response.ok) throw new Error('HTTP ' + response.status);
-  return new Uint8Array(await response.arrayBuffer());
+  // Keep the deadline active until the entire body has arrived.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new Error('download timed out')), 30_000);
+  try {
+    const response = await fetch(url, { mode: 'same-origin', redirect: 'error', signal: controller.signal });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return new Uint8Array(await response.arrayBuffer());
+  } catch (error) {
+    controller.signal.throwIfAborted();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function start(wasmURL) {

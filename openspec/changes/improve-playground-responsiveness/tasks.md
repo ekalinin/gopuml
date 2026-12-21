@@ -1,7 +1,7 @@
 ## 1. Bound each browser asset read
 
-- [ ] 1.1 Extend the existing delayed-read browser cases for a stalled `puml.spm` and stalled `sprite.spm` body. Advance controlled time past the deadline and require an aborted read, current-source error and no SVG download (design D1).
-- [ ] 1.2 Apply the limit through body consumption and clear the timer on success, rejection and abort. Verify the next edit retries the failed channel once, reuses successful data and matches standalone output (design D1).
+- [x] 1.1 Extend the existing delayed-read browser cases for a stalled `puml.spm` and stalled `sprite.spm` body. Advance controlled time past the deadline and require an aborted read, current-source error and no SVG download (design D1).
+- [x] 1.2 Apply the limit through body consumption and clear the timer on success, rejection and abort. Verify the next edit retries the failed channel once, reuses successful data and matches standalone output (design D1).
 
 ## 2. Check supersession and input latency
 

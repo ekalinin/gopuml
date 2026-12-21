@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Provenance: original
 
+import { once } from 'node:events';
 import { readFile, readdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { test, expect } from '@playwright/test';
 import { examples } from '../../../../dist/gopuml/examples.mjs';
 import { load } from '../../../../dist/wasm/plantuml.mjs';
@@ -160,6 +162,54 @@ for (const channel of channels) {
     await editor.fill(sprite('goodbye'));
     await checkDownload(page, sprite('goodbye'));
     expect(requests).toEqual(recovered);
+  });
+}
+
+// Hold a real HTTP request open. A Playwright route alone cannot send part
+// of a response and leave the browser waiting for the rest of its body.
+async function stallLibraryRead(page, channel) {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  page.on('close', () => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const path = '/stdlib/' + channel;
+  const url = 'http://127.0.0.1:' + server.address().port + path;
+  await page.route('**' + path, route => route.continue({ url }), { times: 1 });
+  const request = once(server, 'request');
+  await page.clock.install();
+  await page.goto('./#playground');
+  await page.locator('#pg-source').fill(sprite('first'));
+  const [, response] = await request;
+  if (channel.endsWith('sprite.spm')) {
+    const headers = page.waitForResponse(r => r.url().endsWith(path));
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+    response.write('partial');
+    await headers;
+  }
+  return response;
+}
+
+for (const channel of channels) {
+  test(`a stalled ${channel} times out and the next edit retries only missing data`, async ({ page }) => {
+    const requests = libraryRequests(page);
+    const response = await stallLibraryRead(page, channel);
+    await page.clock.fastForward(25_000);
+    expect(response.destroyed).toBe(false);
+    await page.clock.fastForward(5_100);
+    await expect.poll(() => response.destroyed).toBe(true);
+    const status = page.locator('#pg-status');
+    await expect(status).toContainText(channel);
+    await expect(status).toContainText('timed out');
+    const editor = page.locator('#pg-source');
+    await expect(editor).toHaveValue(sprite('first'));
+    await expect(page.locator('#pg-image')).toBeHidden();
+    expect(await page.locator('#pg-download').getAttribute('href')).toBeNull();
+    await editor.fill(sprite('retry'));
+    await checkDownload(page, sprite('retry'));
+    expect(requests).toEqual(channel === channels[0] ? [channel, ...channels] : [...channels, channel]);
   });
 }
 
