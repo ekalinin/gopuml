@@ -16,10 +16,11 @@ const playground = createPlayground(async () => {
   return load();
 });
 
+const editDelay = 300;
 let edited = false;
 let timer;
 let loadError;
-let rendering = false;
+let activeRender;
 let pending = false;
 
 function setStatus(text, error = false) {
@@ -58,13 +59,17 @@ function showExample() {
 }
 
 async function render() {
-  if (rendering) {
+  if (activeRender) {
     pending = true;
+    // Give a download one more quiet interval to finish and populate the
+    // cache. A stuck library read must not hold up the next edit.
+    const previous = activeRender;
+    timer = setTimeout(() => previous.abort(), editDelay);
     return;
   }
-  rendering = true;
+  activeRender = new AbortController();
   try {
-    const result = await playground.render(source.value);
+    const result = await playground.render(source.value, activeRender.signal);
     if (!result) {
       return;
     }
@@ -75,8 +80,9 @@ async function render() {
   } catch (err) {
     setStatus(`The diagram could not be rendered: ${err.message}`, true);
   } finally {
-    rendering = false;
+    activeRender = undefined;
     if (pending) {
+      clearTimeout(timer);
       pending = false;
       render();
     }
@@ -107,7 +113,7 @@ source.addEventListener('input', () => {
   showImage(null, '', false);
   if (playground.status === 'ready') {
     setStatus('Rendering…');
-    timer = setTimeout(render, 300);
+    timer = setTimeout(render, editDelay);
   } else {
     setStatus(loadError || 'Waiting for the editor to load…', !!loadError);
   }

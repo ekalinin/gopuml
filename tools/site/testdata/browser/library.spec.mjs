@@ -213,8 +213,44 @@ for (const channel of channels) {
   });
 }
 
+test('a plain edit replaces a stalled sprite without waiting for its deadline', async ({ page }) => {
+  const requests = libraryRequests(page);
+  const response = await stallLibraryRead(page, 'tupadr3/sprite.spm');
+  const plain = sequence('plain');
+  const editor = page.locator('#pg-source');
+  await editor.fill(plain);
+  await page.clock.runFor(1_000);
+  await expect.poll(() => response.destroyed).toBe(true);
+  await checkDownload(page, plain);
+  await page.clock.fastForward(30_000);
+  await expect(page.locator('#pg-status')).toHaveText(/^Rendered in this page/);
+  await expect(editor).toHaveValue(plain);
+  expect(requests).toEqual(channels);
+  await editor.fill(sprite('retry'));
+  await checkDownload(page, sprite('retry'));
+  expect(requests).toEqual([...channels, 'tupadr3/sprite.spm']);
+});
+
+test('a stalled sprite timeout leaves the selected example intact', async ({ page }) => {
+  const response = await stallLibraryRead(page, 'tupadr3/sprite.spm');
+  const gantt = examples.find(e => e.name === 'Gantt chart');
+  await page.locator('#pg-example').selectOption({ label: gantt.name });
+  await checkSelection(page, gantt);
+  await page.clock.fastForward(30_100);
+  await expect.poll(() => response.destroyed).toBe(true);
+  await checkSelection(page, gantt);
+});
+
+async function checkSelection(page, example) {
+  await expect(page.locator('#pg-download')).toHaveAttribute('href', example.preview);
+  await expect(page.locator('#pg-image')).toHaveAttribute('src', example.preview);
+  await expect(page.locator('#pg-status')).toHaveText('');
+  await expect(page.locator('#pg-source')).toHaveValue(example.source);
+}
+
 for (const outcome of ['latest edit', 'select before success', 'select before failure']) {
   test(`delayed library read: ${outcome}`, async ({ page }) => {
+    await page.clock.install();
     let release;
     const held = new Promise(resolve => { release = resolve; });
     const fetching = page.waitForRequest('**/stdlib/tupadr3/sprite.spm');
@@ -241,9 +277,8 @@ for (const outcome of ['latest edit', 'select before success', 'select before fa
     for (const word of ['intermediate', 'latest']) {
       await editor.fill(sprite(word));
       // Wait past the editor debounce while the first render is still running.
-      await page.waitForTimeout(350);
+      await page.clock.runFor(350);
     }
-    const download = page.locator('#pg-download');
     if (outcome === 'latest edit') {
       release();
       await checkDownload(page, sprite('latest'));
@@ -251,16 +286,10 @@ for (const outcome of ['latest edit', 'select before success', 'select before fa
     } else {
       const gantt = examples.find(e => e.name === 'Gantt chart');
       await page.locator('#pg-example').selectOption({ label: gantt.name });
-      const checkSelection = async () => {
-        await expect(download).toHaveAttribute('href', gantt.preview);
-        await expect(page.locator('#pg-image')).toHaveAttribute('src', gantt.preview);
-        await expect(page.locator('#pg-status')).toHaveText('');
-        await expect(editor).toHaveValue(gantt.source);
-      };
-      await checkSelection();
+      await checkSelection(page, gantt);
       release();
       await page.waitForFunction(() => window.renderFinished);
-      await checkSelection();
+      await checkSelection(page, gantt);
       expect(await page.evaluate(() => window.renderedSources)).toEqual([sprite('first')]);
     }
   });

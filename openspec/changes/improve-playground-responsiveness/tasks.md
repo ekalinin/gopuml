@@ -5,7 +5,7 @@
 
 ## 2. Check supersession and input latency
 
-- [ ] 2.1 Queue `Alice -> Bob : plain` during a stalled sprite read. Verify only its matching SVG appears without another edit. Select Gantt in a separate run and verify preview, link and status stay unchanged through the timeout (design D2).
+- [x] 2.1 Queue `Alice -> Bob : plain` during a stalled sprite read. Verify only its matching SVG appears without another edit. Select Gantt in a separate run and verify preview, link and status stay unchanged through the timeout (design D2).
 - [ ] 2.2 Run the Chrome tests with the local site and record warm input delay and main-thread tasks for the same large class and small sequence fixtures. Document the timeout, retry and the worker recommendation with these results (design D2).
 - [ ] 2.3 Before archive, compare the delta against the synchronized on-demand library specification and verify all its example, failure, cache and download checks remain intact (design D2).
 
