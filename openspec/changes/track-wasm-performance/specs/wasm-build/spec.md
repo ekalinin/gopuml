@@ -2,7 +2,7 @@
 
 ### Requirement: WebAssembly artifact
 
-The project SHALL build a module and JavaScript loader for browsers and Node.js from the CLI sources. PRs SHALL report raw and gzip bytes of standalone and playground bundles, cold focus-to-downloadable-SVG time and warm edit latency under comparable conditions. A plain cold playground edit SHALL transfer fewer renderer bytes than standalone under identical compression. Timing alone SHALL NOT fail CI.
+The project SHALL build a WebAssembly module from the same sources as the CLI, together with a JavaScript loader that runs in current browsers and in Node.js. PRs SHALL report raw and gzip bytes of standalone and playground bundles, cold focus-to-downloadable-SVG time and warm edit latency under comparable conditions. A plain cold playground edit SHALL transfer fewer renderer bytes than standalone under identical compression. Timing alone SHALL NOT fail CI.
 
 #### Scenario: Build produces the module
 
