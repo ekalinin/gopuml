@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Provenance: original
 
+import { once } from 'node:events';
 import { readFile, readdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
 import { test, expect } from '@playwright/test';
 import { examples } from '../../../../dist/gopuml/examples.mjs';
 import { load } from '../../../../dist/wasm/plantuml.mjs';
@@ -163,8 +165,92 @@ for (const channel of channels) {
   });
 }
 
+// Hold a real HTTP request open. A Playwright route alone cannot send part
+// of a response and leave the browser waiting for the rest of its body.
+async function stallLibraryRead(page, channel) {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  page.on('close', () => {
+    server.close();
+    server.closeAllConnections();
+  });
+  const path = '/stdlib/' + channel;
+  const url = 'http://127.0.0.1:' + server.address().port + path;
+  await page.route('**' + path, route => route.continue({ url }), { times: 1 });
+  const request = once(server, 'request');
+  await page.clock.install();
+  await page.goto('./#playground');
+  await page.locator('#pg-source').fill(sprite('first'));
+  const [, response] = await request;
+  if (channel.endsWith('sprite.spm')) {
+    const headers = page.waitForResponse(r => r.url().endsWith(path));
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+    response.write('partial');
+    await headers;
+  }
+  return response;
+}
+
+for (const channel of channels) {
+  test(`a stalled ${channel} times out and the next edit retries only missing data`, async ({ page }) => {
+    const requests = libraryRequests(page);
+    const response = await stallLibraryRead(page, channel);
+    await page.clock.fastForward(25_000);
+    expect(response.destroyed).toBe(false);
+    await page.clock.fastForward(5_100);
+    await expect.poll(() => response.destroyed).toBe(true);
+    const status = page.locator('#pg-status');
+    await expect(status).toContainText(channel);
+    await expect(status).toContainText('timed out');
+    const editor = page.locator('#pg-source');
+    await expect(editor).toHaveValue(sprite('first'));
+    await expect(page.locator('#pg-image')).toBeHidden();
+    expect(await page.locator('#pg-download').getAttribute('href')).toBeNull();
+    await editor.fill(sprite('retry'));
+    await checkDownload(page, sprite('retry'));
+    expect(requests).toEqual(channel === channels[0] ? [channel, ...channels] : [...channels, channel]);
+  });
+}
+
+test('a plain edit replaces a stalled sprite without waiting for its deadline', async ({ page }) => {
+  const requests = libraryRequests(page);
+  const response = await stallLibraryRead(page, 'tupadr3/sprite.spm');
+  const plain = sequence('plain');
+  const editor = page.locator('#pg-source');
+  await editor.fill(plain);
+  await page.clock.runFor(1_000);
+  await expect.poll(() => response.destroyed).toBe(true);
+  await checkDownload(page, plain);
+  await page.clock.fastForward(30_000);
+  await expect(page.locator('#pg-status')).toHaveText(/^Rendered in this page/);
+  await expect(editor).toHaveValue(plain);
+  expect(requests).toEqual(channels);
+  await editor.fill(sprite('retry'));
+  await checkDownload(page, sprite('retry'));
+  expect(requests).toEqual([...channels, 'tupadr3/sprite.spm']);
+});
+
+test('a stalled sprite timeout leaves the selected example intact', async ({ page }) => {
+  const response = await stallLibraryRead(page, 'tupadr3/sprite.spm');
+  const gantt = examples.find(e => e.name === 'Gantt chart');
+  await page.locator('#pg-example').selectOption({ label: gantt.name });
+  await checkSelection(page, gantt);
+  await page.clock.fastForward(30_100);
+  await expect.poll(() => response.destroyed).toBe(true);
+  await checkSelection(page, gantt);
+});
+
+async function checkSelection(page, example) {
+  await expect(page.locator('#pg-download')).toHaveAttribute('href', example.preview);
+  await expect(page.locator('#pg-image')).toHaveAttribute('src', example.preview);
+  await expect(page.locator('#pg-status')).toHaveText('');
+  await expect(page.locator('#pg-source')).toHaveValue(example.source);
+}
+
 for (const outcome of ['latest edit', 'select before success', 'select before failure']) {
   test(`delayed library read: ${outcome}`, async ({ page }) => {
+    await page.clock.install();
     let release;
     const held = new Promise(resolve => { release = resolve; });
     const fetching = page.waitForRequest('**/stdlib/tupadr3/sprite.spm');
@@ -191,9 +277,8 @@ for (const outcome of ['latest edit', 'select before success', 'select before fa
     for (const word of ['intermediate', 'latest']) {
       await editor.fill(sprite(word));
       // Wait past the editor debounce while the first render is still running.
-      await page.waitForTimeout(350);
+      await page.clock.runFor(350);
     }
-    const download = page.locator('#pg-download');
     if (outcome === 'latest edit') {
       release();
       await checkDownload(page, sprite('latest'));
@@ -201,16 +286,10 @@ for (const outcome of ['latest edit', 'select before success', 'select before fa
     } else {
       const gantt = examples.find(e => e.name === 'Gantt chart');
       await page.locator('#pg-example').selectOption({ label: gantt.name });
-      const checkSelection = async () => {
-        await expect(download).toHaveAttribute('href', gantt.preview);
-        await expect(page.locator('#pg-image')).toHaveAttribute('src', gantt.preview);
-        await expect(page.locator('#pg-status')).toHaveText('');
-        await expect(editor).toHaveValue(gantt.source);
-      };
-      await checkSelection();
+      await checkSelection(page, gantt);
       release();
       await page.waitForFunction(() => window.renderFinished);
-      await checkSelection();
+      await checkSelection(page, gantt);
       expect(await page.evaluate(() => window.renderedSources)).toEqual([sprite('first')]);
     }
   });

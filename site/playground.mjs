@@ -67,12 +67,12 @@ export function createPlayground(load) {
     // started in the meantime, else to { svg, error, width, height }: svg is
     // a Blob of the SVG (the error image for an error), error is null or
     // { kind, message, line, text }.
-    async render(source) {
+    async render(source, signal) {
       const n = ++latest;
       const plantuml = await this.activate();
       let r;
       try {
-        r = await plantuml.render(source, { format: 'svg' });
+        r = await plantuml.render(source, { format: 'svg', signal });
       } catch (err) {
         if (n !== latest) {
           return null;
