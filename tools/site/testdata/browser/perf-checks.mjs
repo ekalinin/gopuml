@@ -2,11 +2,11 @@
 // Provenance: original
 
 import assert from 'node:assert/strict';
-import { readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { bundle, checkTransfer, dist } from './perf-report.mjs';
+import { bundle, checkTransfer, dist, record } from './perf-report.mjs';
 
 test('raw and gzip sizes cover both renderers and the entire shipped catalog once', async () => {
   const standalone = ['plantuml.mjs', 'plantuml.wasm', 'wasm_exec.js'];
@@ -43,4 +43,38 @@ test('renderer traffic cannot move before focus or disappear from the byte count
   assert.throws(() => checkTransfer('playground', 'repeat', files, extra.slice(2), []), /requests/);
   entries[0].bytes = 88;
   assert.throws(() => checkTransfer('playground', 'plain', files, requests, entries), /encoded bytes/);
+});
+
+test('slower edits are informational but equal plain transfers fail with a report', async t => {
+  const dir = await mkdtemp(join(dist, 'perf-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const run = bytes => record(dir, ({ samples }) => {
+    for (const [i, { standalone, playground }] of samples.entries()) {
+      standalone.plain = { ms: 10, bytes: 100 };
+      playground.plain = { ms: [30, 20, 40][i], bytes };
+      standalone.sprite = standalone.repeat = playground.repeat = { ms: 1, bytes: 0 };
+      playground.sprite = { ms: 5, bytes: 8 };
+    }
+  });
+  await run(90);
+  const summary = await readFile(join(dir, 'report.md'), 'utf8');
+  assert.ok(summary.includes('| playground | plain | 3/3 | 30.0 | 90 | 30.0 / 90, 20.0 / 90, 40.0 / 90 |'));
+  await assert.rejects(run(100), /fewer bytes/);
+  assert.match(await readFile(join(dir, 'report.md'), 'utf8'), /Failed/);
+  const result = JSON.parse(await readFile(join(dir, 'samples.json')));
+  assert.match(result.error, /fewer bytes/);
+  assert.equal(result.samples[2].playground.plain.bytes, 100);
+});
+
+test('missing visits fail and partial results stay available without a median', async t => {
+  const dir = await mkdtemp(join(dist, 'perf-test-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await assert.rejects(record(dir, ({ samples }) => {
+    samples[0].standalone.plain = { ms: 17, bytes: 100 };
+  }), /missing standalone sprite/);
+  const summary = await readFile(join(dir, 'report.md'), 'utf8');
+  assert.ok(summary.includes('| standalone | plain | 1/3 | - | - | 17.0 / 100, unavailable, unavailable |'));
+  const result = JSON.parse(await readFile(join(dir, 'samples.json')));
+  assert.match(result.error, /missing standalone sprite/);
+  assert.equal(result.samples[0].standalone.plain.ms, 17);
 });

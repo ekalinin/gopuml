@@ -1,6 +1,9 @@
 {
   "name": "gopuml-playground-tests",
   "private": true,
-  "scripts": { "test": "playwright test" },
+  "scripts": {
+    "test": "playwright test",
+    "perf": "node perf.mjs && node --test perf-checks.mjs"
+  },
   "devDependencies": { "@playwright/test": "1.66.0" }
 }
