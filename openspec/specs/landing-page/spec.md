@@ -64,7 +64,7 @@ The page SHALL name exactly one release, the same release as the installation se
 
 ### Requirement: Playground
 
-The playground SHALL show the source and downloadable SVG of the selected example. It SHALL render edits in the browser with the WASM module of the release named on the page. A library download failure SHALL be retryable on the next edit. It SHALL indicate when the current source is awaiting a result and offer a download only for a successful SVG matching that source. It SHALL identify the diagram types the browser supports and show the error message and line for invalid source.
+The playground SHALL show each selected example's source and downloadable SVG. It SHALL render edits in the browser with the named release's WASM, show pending state, identify supported types, show error details and line for invalid source and offer only a matching successful download. Each browser library read SHALL have a deadline covering its body. Failed reads SHALL allow retry on the next edit. A newer edit SHALL be able to interrupt a stalled read before its deadline.
 
 #### Scenario: Sequence diagram
 
@@ -99,6 +99,8 @@ The playground SHALL show the source and downloadable SVG of the selected exampl
 - **AND** after the latest source renders successfully, the download saves the displayed SVG containing `goodbye`
 - **AND** if the visitor next adds `!include <tupadr3/font-awesome/server>` and the required source or sprite asset fails to load, the editor reports a library download error, keeps the source and offers no partial SVG or download
 - **AND** after the connection recovers, the next edit using the same include retries the failed asset in the same tab and offers the complete matching SVG
+- **AND** if a library response never completes, its timeout restores editing progress and offers no partial download
+- **AND** if the user has already replaced that edit with `Alice -> Bob : plain`, the editor cancels the stalled read before its deadline and offers the matching plain SVG without showing a stale error or needing another keystroke
 
 ### Requirement: Examples for browser-renderable diagram types
 
