@@ -3,4 +3,4 @@ scenarios:
   - "wasm-build: Build produces the module"
 package: cmd/plantuml-wasm
 test: TestWasmBuildProducesModule
-why: WebAssembly build behavior, checked with Node.js against the native build.
+why: Node.js loads the standalone module. TestWasmPerformanceWorkflow checks that pull requests measure both builds in Chrome and publish the report and samples even on failure.

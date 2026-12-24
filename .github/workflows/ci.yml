@@ -39,11 +39,36 @@ jobs:
       - name: Build WASM and assemble the playground
         run: make wasm site SITE_OUT=dist/gopuml
 
+      - name: Install browser test dependencies
+        id: browser
+        working-directory: tools/site/testdata/browser
+        run: npm ci --ignore-scripts
+
       - name: Test the playground in Chrome
         working-directory: tools/site/testdata/browser
+        run: npm test
+
+      # Keep the measurements available even when a browser check fails.
+      - name: Measure WASM transfer and edit latency
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.browser.outcome == 'success' }}
+        working-directory: tools/site/testdata/browser
+        run: npm run perf
+
+      - name: Summarize WASM measurements
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.browser.outcome == 'success' }}
         run: |
-          npm ci --ignore-scripts
-          npm test
+          cat .cache/wasm-perf/report.md >> "$GITHUB_STEP_SUMMARY"
+          test -s .cache/wasm-perf/samples.json
+
+      - name: Upload WASM measurements
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && steps.browser.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: wasm-perf
+          path: |
+            .cache/wasm-perf/report.md
+            .cache/wasm-perf/samples.json
+          if-no-files-found: error
 
   conformance:
     runs-on: ubuntu-latest

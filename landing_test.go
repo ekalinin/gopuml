@@ -488,16 +488,16 @@ func TestLandingComparisonColumns(t *testing.T) {
 	}
 }
 
-// pagesWorkflow is the part of the Pages workflow that checkPagesWorkflow
-// reads.
+// pagesWorkflow covers deployment and the browser checks in CI.
 type pagesWorkflow struct {
 	On          map[string]any    `yaml:"on"`
 	Permissions map[string]string `yaml:"permissions"`
 	Concurrency map[string]any    `yaml:"concurrency"`
 	Jobs        map[string]struct {
-		If          string            `yaml:"if"`
-		Environment map[string]string `yaml:"environment"`
-		Steps       []pagesStep       `yaml:"steps"`
+		If              string            `yaml:"if"`
+		Environment     map[string]string `yaml:"environment"`
+		ContinueOnError any               `yaml:"continue-on-error"`
+		Steps           []pagesStep       `yaml:"steps"`
 	} `yaml:"jobs"`
 }
 
@@ -634,6 +634,75 @@ func TestPagesWorkflow(t *testing.T) {
 		}
 		if checkPagesWorkflow([]byte(mutated), release.Name) == nil {
 			t.Errorf("%s: the check passes", m.name)
+		}
+	}
+}
+
+// checkWasmPerformanceWorkflow checks that a browser test or transfer
+// failure cannot hide the measurements from the pull request.
+func checkWasmPerformanceWorkflow(data []byte) error {
+	var w pagesWorkflow
+	if err := yaml.Unmarshal(data, &w); err != nil {
+		return err
+	}
+	job, ok := w.Jobs["test"]
+	if !ok || job.If != "" || job.ContinueOnError != nil {
+		return errors.New("expected a required test job")
+	}
+	if pr, ok := w.On["pull_request"]; !ok || pr != nil {
+		return errors.New("CI must run on every pull request")
+	}
+	const browser = "tools/site/testdata/browser"
+	const onPR = "${{ !cancelled() && github.event_name == 'pull_request' && steps.browser.outcome == 'success' }}"
+	build, install, test, measure, summary, upload := -1, -1, -1, -1, -1, -1
+	for i, step := range job.Steps {
+		if step.ContinueOnError != nil {
+			continue
+		}
+		switch {
+		case step.If == "" && step.Run == "make wasm site SITE_OUT=dist/gopuml":
+			build = i
+		case step.If == "" && step.WorkingDirectory == browser && step.ID == "browser" && step.Run == "npm ci --ignore-scripts":
+			install = i
+		case step.If == "" && step.WorkingDirectory == browser && step.Run == "npm test":
+			test = i
+		case step.If == onPR && step.WorkingDirectory == browser && step.Run == "npm run perf":
+			measure = i
+		case step.If == onPR && strings.Contains(step.Run, `cat .cache/wasm-perf/report.md >> "$GITHUB_STEP_SUMMARY"`):
+			summary = i
+		case step.If == onPR && strings.HasPrefix(step.Uses, "actions/upload-artifact@") && step.With["name"] == "wasm-perf":
+			path, _ := step.With["path"].(string)
+			files := strings.Fields(path)
+			if slices.Contains(files, ".cache/wasm-perf/report.md") && slices.Contains(files, ".cache/wasm-perf/samples.json") {
+				upload = i
+			}
+		}
+	}
+	if !(0 <= build && build < install && install < test && test < measure && measure < summary && measure < upload) {
+		return errors.New("expected WASM build, browser setup and tests, PR measurements, summary and samples")
+	}
+	return nil
+}
+
+func TestWasmPerformanceWorkflow(t *testing.T) {
+	data, err := os.ReadFile(".github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkWasmPerformanceWorkflow(data); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range []struct{ name, old, new string }{
+		{"missing standalone build", "make wasm site", "make site"},
+		{"missing measurement", "npm run perf", "npm test"},
+		{"ignored failure", "run: npm run perf", "continue-on-error: true\n        run: npm run perf"},
+		{"success only", "!cancelled() && github.event_name", "success() && github.event_name"},
+		{"no summary", ".cache/wasm-perf/report.md >>", "report.md >>"},
+		{"no samples", ".cache/wasm-perf/samples.json", "samples.json"},
+	} {
+		mutated := strings.ReplaceAll(string(data), m.old, m.new)
+		if mutated == string(data) || checkWasmPerformanceWorkflow([]byte(mutated)) == nil {
+			t.Errorf("%s: mutation missing or accepted", m.name)
 		}
 	}
 }

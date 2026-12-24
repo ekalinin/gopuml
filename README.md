@@ -381,6 +381,38 @@ This command gives the same table locally, against `main`:
 make bench-compare BASE=main
 ```
 
+## WASM performance check
+
+On pull requests the `test` job loads the same page at `/gopuml/` with each
+renderer. It makes three fresh Chrome visits per variant with the HTTP cache
+disabled, a 40 Mbit/s download limit and 40 ms of latency. These are controlled
+loopback measurements. Actual network conditions on GitHub Pages vary.
+
+The cold sample starts at editor focus, immediately followed by entering
+`Alice -> Bob : hello`. Two more samples start at input in the same tab, first
+including the `tupadr3/font-awesome/server` sprite and then editing the
+message text. Each sample ends when the new SVG is ready to download,
+including any input debounce.
+The check then downloads the SVG and compares it byte for byte with the
+standalone render.
+
+The report lists raw and gzip sizes (level 6 per file) for both bundles.
+Transfer counts only the encoded renderer response bodies Chrome received,
+including loaders and the catalog. Library channels are already compressed
+and served as is. Browsing must fetch no renderer files. The plain edit must
+fetch no channels and transfer fewer bytes with the playground renderer.
+The second sprite edit must reuse the channels. Timings are informational.
+
+The job summary shows each sample and the medians. The `wasm-perf` artifact
+contains `report.md` and `samples.json`, including available results on failure.
+To reproduce them in `.cache/wasm-perf/`, use a fresh checkout, the Go version
+in `go.mod`, Node.js with npm and Chrome.
+
+```sh
+make wasm site SITE_OUT=dist/gopuml
+(cd tools/site/testdata/browser && npm ci --ignore-scripts && npm run perf)
+```
+
 ## License
 
 MIT, see `LICENSE`. This project translates the MIT-licensed variant of
