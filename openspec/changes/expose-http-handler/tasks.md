@@ -5,8 +5,8 @@
 
 ## 2. Verify embedding
 
-- [ ] 2.1 Build a separate consumer module using a local replacement in tests. Instantiate a handler on an ephemeral listener and run the request in CI without importing internal packages or downloading new dependencies (design D2).
-- [ ] 2.2 Extend the mapped startup tests, check normal CLI startup still uses port 8080 by default and exercise the README mux example without binding that port. Verify inherited profile and custom timeout behavior (design D2).
+- [x] 2.1 Build a separate consumer module using a local replacement in tests. Instantiate a handler on an ephemeral listener and run the request in CI without importing internal packages or downloading new dependencies (design D2).
+- [x] 2.2 Extend the mapped startup tests, check normal CLI startup still uses port 8080 by default and exercise the README mux example without binding that port. Verify inherited profile and custom timeout behavior (design D2).
 
 ## 3. Integration
 

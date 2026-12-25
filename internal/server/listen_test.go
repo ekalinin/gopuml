@@ -6,9 +6,14 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -74,6 +79,66 @@ func checkServerInfo(t *testing.T, url string) {
 }
 
 func TestHTTPServerDefaultPort(t *testing.T) {
+	t.Run("embedded", testEmbeddedServer)
+	t.Run("CLI", testDefaultPort)
+}
+
+// Compile the README example outside the gopuml module, where importing
+// internal/server is forbidden. The test owns its listener even if the
+// CLI's default port is in use.
+func testEmbeddedServer(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile(filepath.Join(root, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, _ := strings.Cut(string(readme), "## HTTP server\n")
+	section, _, _ = strings.Cut(section, "\n## ")
+	_, code, _ := strings.Cut(section, "```go\n")
+	example, _, ok := strings.Cut(code, "\n```")
+	if !ok {
+		t.Fatal("missing HTTP server example in README.md")
+	}
+	sum, err := os.ReadFile(filepath.Join(root, "go.sum"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	test, err := os.ReadFile("testdata/embedded_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	mod := fmt.Sprintf(`module example.com/consumer
+
+go 1.26.0
+
+require github.com/ekalinin/gopuml v0.0.0
+
+replace github.com/ekalinin/gopuml => %q
+`, root)
+	files := map[string][]byte{
+		"go.mod":           []byte(mod),
+		"go.sum":           sum,
+		"main.go":          []byte(example),
+		"embedded_test.go": test,
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-mod=mod", "-count=1", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("external HTTP server example: %v\n%s", err, out)
+	}
+}
+
+func testDefaultPort(t *testing.T) {
 	addr, err := ListenAddr()
 	if err != nil || addr != ":8080" {
 		t.Fatalf("default address %q, %v", addr, err)

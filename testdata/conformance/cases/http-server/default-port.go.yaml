@@ -3,4 +3,4 @@ scenarios:
   - "http-server: Default port"
 package: internal/server
 test: TestHTTPServerDefaultPort
-why: The recorded upstream server is always started with an explicit port, so the default of 8080 is checked in Go.
+why: The recorded upstream server always uses an explicit port. Go tests check the CLI default of 8080 and run the README handler in a separate module on a free port.
