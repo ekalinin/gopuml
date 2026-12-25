@@ -163,7 +163,7 @@ func main() {
 	flag.Parse()
 	roots := flag.Args()
 	if len(roots) == 0 {
-		roots = []string{"internal", "cmd"}
+		roots = []string{"internal", "cmd", "server"}
 	}
 
 	problems, count, err := checkTree(roots, *src)
