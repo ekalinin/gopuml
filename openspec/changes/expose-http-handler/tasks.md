@@ -1,7 +1,7 @@
 ## 1. Expose the constructor
 
-- [ ] 1.1 Add the public constructor and Config with provenance and package docs. Check zero values, explicit overrides and a nil handler with an error for an invalid profile (design D1).
-- [ ] 1.2 Test `POST /svg` with `Alice -> Bob` and the prefixed encoded GET against the existing handler. Compare status, MIME type, dimensions and bytes. Verify a small configured body limit returns 413 (design D1).
+- [x] 1.1 Add the public constructor and Config with provenance and package docs. Check zero values, explicit overrides and a nil handler with an error for an invalid profile (design D1).
+- [x] 1.2 Test `POST /svg` with `Alice -> Bob` and the prefixed encoded GET against the existing handler. Compare status, MIME type, dimensions and bytes. Verify a small configured body limit returns 413 (design D1).
 
 ## 2. Verify embedding
 
