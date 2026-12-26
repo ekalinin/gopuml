@@ -26139,6 +26139,8 @@ current 0
 not activity3
 === allconf/output-formats/txt-class-members.puml
 not activity3
+=== allconf/output-formats/txt-class-opposite-links.puml
+not activity3
 === allconf/packet-diagram/embedded-in-note.puml
 not activity3
 === allconf/preprocessor/conditional-assignment.puml

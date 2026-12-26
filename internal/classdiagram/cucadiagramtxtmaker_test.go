@@ -40,6 +40,21 @@ func TestClassTXTMembers(t *testing.T) {
 	}
 }
 
+func TestClassTXTDirectionHint(t *testing.T) {
+	// The pinned Graphviz 14.0.1 puts B on the left. Other versions
+	// may order a rank differently, so exercise the built-in engine.
+	d := parseClass(t, "@startuml\nA -left-> B\n@enduml")
+	var buf bytes.Buffer
+	_, err := d.ExportDiagramLayout(t.Context(), &buf, 0, export.NewFileFormatOption(font.FormatATXT),
+		svek.Layout{Engine: &dot.Gogv{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := ",-.  ,-.\n|B|  |A|\n|-|--|-|\n`-'  `-'\n"; buf.String() != want {
+		t.Errorf("got %q, want %q", buf.String(), want)
+	}
+}
+
 func TestClassTXTInvisiblePath(t *testing.T) {
 	d := parseClass(t, "@startuml\nclass A\nA -> B\n@enduml")
 	d.Links()[0].SetInvis(true)

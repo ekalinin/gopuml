@@ -17365,6 +17365,41 @@ entity entroot quark=[] group=ROOT display=[] mode=FULL stereo=null styles=[] ta
 entity ent0001 quark=[Account] leaf=CLASS display=[Account] mode=SIMPLE_LINE stereo=null styles=[] tags=[] generic=null visibility=null colors={{} null shadowing=null} url=null symbol=null static=false packed=false rawlayout=0 together=null at=1 legend=null notestop=[] notesbottom=[] tips=[] ports=[] hidden=false removed=false position=NORMAL hasurl=false
 body ent0001 BodierLikeClassOrObject raw=[-balance : int;+deposit(amount);] type=CLASS fields=[{PRIVATE_FIELD||balance : int|null|-balance : int}] methods=[{PUBLIC_METHOD||deposit(amount)|null|+deposit(amount)}]
 portions ent0001 FIELD=true METHOD=true MEMBER=true CIRCLED_CHARACTER=true STEREOTYPE=true stereolabels=null
+=== conformance/output-formats/txt-class-opposite-links.puml
+result ClassDiagram
+description (2 entities)
+pages 1
+type CLASS
+title NULL h=CENTER v=TOP at=null
+caption NULL h=CENTER v=BOTTOM at=null
+legend NULL h=CENTER v=BOTTOM at=null
+header NULL h=CENTER v=null at=null
+footer NULL h=CENTER v=null at=null
+mainframe NULL h=null v=null at=null
+scale null
+splitpages 1 1
+namespaceseparator .
+skinparamused false
+smetana false elk false
+defaultskin plantuml.skin
+rankdir TOP_TO_BOTTOM
+allowmixing false layoutexplicit 0 rawlayout 0
+visibilitymodifierpresent false
+hidevisibility []
+lastentity ent0002
+stack entroot
+quark [] name=[] parent=null data=entroot children=2
+quark [A] name=[A] parent=[] data=ent0001 children=0
+quark [B] name=[B] parent=[] data=ent0002 children=0
+entity entroot quark=[] group=ROOT display=[] mode=FULL stereo=null styles=[] tags=[] generic=null visibility=null colors={{} null shadowing=null} url=null symbol=null static=false packed=false rawlayout=0 together=null at=null legend=null notestop=[] notesbottom=[] tips=[] ports=[] position=NORMAL hasurl=false
+entity ent0001 quark=[A] leaf=CLASS display=[A] mode=SIMPLE_LINE stereo=null styles=[] tags=[] generic=null visibility=null colors={{} null shadowing=null} url=null symbol=null static=false packed=false rawlayout=0 together=null at=1 legend=null notestop=[] notesbottom=[] tips=[] ports=[] hidden=false removed=false position=NORMAL hasurl=false
+body ent0001 BodierLikeClassOrObject raw=[] type=CLASS fields=[] methods=[]
+portions ent0001 FIELD=true METHOD=true MEMBER=true CIRCLED_CHARACTER=true STEREOTYPE=true stereolabels=null
+entity ent0002 quark=[B] leaf=CLASS display=[B] mode=SIMPLE_LINE stereo=null styles=[] tags=[] generic=null visibility=null colors={{} null shadowing=null} url=null symbol=null static=false packed=false rawlayout=0 together=null at=2 legend=null notestop=[] notesbottom=[] tips=[] ports=[] hidden=false removed=false position=NORMAL hasurl=false
+body ent0002 BodierLikeClassOrObject raw=[] type=CLASS fields=[] methods=[]
+portions ent0002 FIELD=true METHOD=true MEMBER=true CIRCLED_CHARACTER=true STEREOTYPE=true stereolabels=null
+link lnk3 e1=ent0002 e2=ent0001 type=ARROW-NORMAL(null)-NONE middle=NONE label=NULL q1=null q2=null r1=null r2=null kal1=null kal2=null ld=1.7 la=25 length=1 vis=null arrow=NONE_OR_SEVERAL inverted=false invis=false hiddenflag=false single=false nodestyle=false constraint=true weight=1.0 solitary=false opale=false sametail=null ports=null/null url=null stereo=null colors={{} null shadowing=null} supplementary=[] note=null linkconstraint=null codeline=3 at=3 hidden=false removed=false
+link lnk4 e1=ent0001 e2=ent0002 type=ARROW-NORMAL(null)-NONE middle=NONE label=NULL q1=null q2=null r1=null r2=null kal1=null kal2=null ld=1.7 la=25 length=1 vis=null arrow=NONE_OR_SEVERAL inverted=false invis=false hiddenflag=false single=false nodestyle=false constraint=true weight=1.0 solitary=false opale=false sametail=null ports=null/null url=null stereo=null colors={{} null shadowing=null} supplementary=[] note=null linkconstraint=null codeline=4 at=4 hidden=false removed=false
 === conformance/packet-diagram/embedded-in-note.puml
 result ClassDiagram
 description (3 entities)
