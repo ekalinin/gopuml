@@ -4,8 +4,10 @@
 package gopuml
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 )
@@ -32,20 +34,53 @@ func TestRenderSequenceAsTXT(t *testing.T) {
 	}
 }
 
-func TestRenderClassDiagramAsTXTIsUnsupported(t *testing.T) {
-	// Spec scenario "TXT for a class diagram": upstream draws it, this
-	// release reports that the format is not supported for the type.
-	src := "@startuml\nclass Order\nOrder --> Customer\n@enduml\n"
-	for _, format := range []Format{TXT, UTXT} {
-		res, err := Render(context.Background(), src, &Options{Format: format})
-		if !errors.Is(err, ErrUnsupportedFormat) {
-			t.Fatalf("%v: err = %v, want ErrUnsupportedFormat", format, err)
+func TestRenderClassAndActivityTXT(t *testing.T) {
+	for _, tc := range []struct {
+		name, src     string
+		width, height int
+	}{
+		{"class-detected", "@startuml\nclass Order\nOrder --> Customer\n@enduml\n", 0, 0},
+		{"activity-detected", "@startuml\nstart\n:Read input;\nstop\n@enduml\n", 65, 146},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want, err := os.ReadFile("testdata/conformance/reference/diagram-source/" + tc.name + "/block0-page0.atxt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := Render(t.Context(), tc.src, &Options{Format: TXT})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(res.Data, want) || res.Width != tc.width || res.Height != tc.height {
+				t.Errorf("TXT (%d x %d) = %q, want (%d x %d) %q", res.Width, res.Height, res.Data, tc.width, tc.height, want)
+			}
+			if res, err := Render(t.Context(), tc.src, &Options{Format: UTXT}); res != nil || !errors.Is(err, ErrUnsupportedFormat) {
+				t.Errorf("UTXT = (%v, %v), want nil, ErrUnsupportedFormat", res, err)
+			}
+		})
+	}
+}
+
+func TestActivitySwimlanesAcrossFormats(t *testing.T) {
+	const src = "@startuml\n|A|\nstart\n:Test a longer action;\n|B|\n:Write;\nstop\n@enduml\n"
+	blocks, err := Inspect(t.Context(), src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []Format{SVG, TXT, PNG, TXT, SVG} {
+		opt := &Options{Format: format}
+		want, err := Render(t.Context(), src, opt)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if msg := err.Error(); !strings.Contains(msg, "TXT output is not supported for class diagrams") {
-			t.Errorf("%v: message %q does not name the format and the diagram type", format, msg)
+		var out bytes.Buffer
+		got, err := blocks[0].Render(t.Context(), &out, 0, opt)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if res != nil {
-			t.Errorf("%v: got a result %+v, want none", format, res)
+		if got.Width != want.Width || got.Height != want.Height || !bytes.Equal(out.Bytes(), want.Data) {
+			t.Errorf("%s: reused block %dx%d (%d bytes), fresh %dx%d (%d bytes)",
+				format, got.Width, got.Height, out.Len(), want.Width, want.Height, len(want.Data))
 		}
 	}
 }

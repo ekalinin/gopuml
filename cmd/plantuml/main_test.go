@@ -76,6 +76,61 @@ func TestUnsupportedFlagPDFIsRejected(t *testing.T) {
 	}
 }
 
+const (
+	classSource    = "@startuml\nclass Order\nOrder --> Customer\n@enduml\n"
+	activitySource = "@startuml\nstart\n:Read input;\nstop\n@enduml\n"
+)
+
+func TestClassAndActivityTXT(t *testing.T) {
+	t.Setenv("GRAPHVIZ_DOT", "")
+	for _, tc := range []struct{ name, src string }{
+		{"class-detected", classSource},
+		{"activity-detected", activitySource},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want, err := os.ReadFile("../../testdata/conformance/reference/diagram-source/" + tc.name + "/block0-page0.atxt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			dir := t.TempDir()
+			write(t, dir, map[string]string{"diagram.puml": tc.src})
+			code, stdout, stderr := run(t, dir, "", "--txt", "diagram.puml")
+			if code != cli.ExitOK || stdout != "" || stderr != "" {
+				t.Fatalf("file: exit %d, stdout %q, stderr %q", code, stdout, stderr)
+			}
+			got, err := os.ReadFile(filepath.Join(dir, "diagram.atxt"))
+			if err != nil || !bytes.Equal(got, want) {
+				t.Errorf("diagram.atxt: %v, got %q, want %q", err, got, want)
+			}
+			code, stdout, stderr = run(t, dir, tc.src, "--txt", "-pipe")
+			if code != cli.ExitOK || stdout != string(want) || stderr != "" {
+				t.Errorf("pipe: exit %d, stdout %q, stderr %q, want %q", code, stdout, stderr, want)
+			}
+		})
+	}
+}
+
+func TestUnsupportedTextLeavesNoFile(t *testing.T) {
+	const legacy = "@startuml\n(*) --> \"First step\"\n\"First step\" --> (*)\n@enduml\n"
+	for _, tc := range []struct{ format, src, kind string }{
+		{"utxt", classSource, "class"},
+		{"utxt", activitySource, "activity"},
+		{"txt", legacy, "activity"},
+		{"utxt", legacy, "activity"},
+	} {
+		dir := t.TempDir()
+		write(t, dir, map[string]string{"diagram.puml": tc.src})
+		code, stdout, stderr := run(t, dir, "", "--"+tc.format, "diagram.puml")
+		want := strings.ToUpper(tc.format) + " output is not supported for " + tc.kind + " diagrams"
+		if code != cli.ExitSomeErrors || stdout != "" || !strings.Contains(stderr, want) {
+			t.Errorf("%s %q: exit %d, stdout %q, stderr %q, want %q", tc.format, tc.src, code, stdout, stderr, want)
+		}
+		if got := listFiles(t, dir); !slices.Equal(got, []string{"diagram.puml"}) {
+			t.Errorf("%s %q: files %v", tc.format, tc.src, got)
+		}
+	}
+}
+
 func TestThreadsProduceByteIdenticalOutput(t *testing.T) {
 	// Spec scenario "Parallel rendering".
 	files := map[string]string{}
@@ -188,6 +243,14 @@ func TestMissingDotKeepsErrorImage(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join(dir, "c.svg"))
 	if err != nil || !bytes.Contains(data, []byte("Cannot find Graphviz")) {
 		t.Errorf("error image missing: %v", err)
+	}
+	// TXT has no diagnostic image. A failed layout leaves no text file.
+	code, _, stderr = run(t, dir, "", "--txt", "c.puml")
+	if code != cli.ExitSomeErrors || !strings.Contains(stderr, "Graphviz") {
+		t.Errorf("TXT exit %d, stderr %q", code, stderr)
+	}
+	if got := listFiles(t, dir); !slices.Equal(got, []string{"c.puml", "c.svg"}) {
+		t.Errorf("files after TXT failure: %v", got)
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/ekalinin/gopuml/internal/klimt/g2d"
 	"github.com/ekalinin/gopuml/internal/klimt/geom"
 	"github.com/ekalinin/gopuml/internal/klimt/svg"
+	"github.com/ekalinin/gopuml/internal/klimt/txt"
 	"github.com/ekalinin/gopuml/internal/security"
 )
 
@@ -54,9 +55,8 @@ func unsupportedOperationError() error {
 // border, then writes the stream. Build one with NewBuilder.
 //
 // SVG, PNG (with PNG_EMPTY, which writes nothing, and RAW, which writes PNG
-// as upstream) and NULL (which writes nothing) are ported; the other formats
-// give an ErrNotImplemented error naming the format. The TXT graphic plugs
-// into createUGraphic without changing the callers.
+// as upstream), ATXT and NULL (which writes nothing) are ported. Other
+// formats give an ErrNotImplemented error naming the format.
 type TextBlockExporter struct {
 	textBlock        klimt.TextBlock
 	fileFormatOption FileFormatOption
@@ -225,7 +225,9 @@ func (e *TextBlockExporter) createUGraphic(dim geom.XDimension2D, scaleFactor fl
 		return nil, notImplemented(format, "UGraphicTikz")
 	case font.FormatBraillePNG:
 		return nil, notImplemented(format, "UGraphicBraille")
-	case font.FormatUTXT, font.FormatATXT:
+	case font.FormatATXT:
+		return txt.NewUGraphicTxt(e.fileFormatOption.Operation()), nil
+	case font.FormatUTXT:
 		return nil, notImplemented(format, "UGraphicTxt")
 	case font.FormatDEBUG:
 		return nil, notImplemented(format, "UGraphicDebug")

@@ -31,6 +31,11 @@ func (d *ActivityDiagram3) ExportDiagram(w io.Writer, index int,
 // TextBlock is upstream's getTextBlock: the drawing of the diagram without
 // annotations.
 func (d *ActivityDiagram3) TextBlock(int, export.FileFormatOption) klimt.TextBlock {
+	// A Block can be rendered again in another format. Keep the lane
+	// measurements for this layout only: TXT and SVG use different fonts
+	// and TXT itself switches measurers between sizing and drawing.
+	d.swimlanes.sizeComputed = false
+	d.swimlanes.cachedMinMax = nil
 	var result klimt.TextBlock = d.swimlanes
 	// BUG42
 	result = klimt.CompressionXorYBuilderBuild(klimt.CompressionOnX, result)

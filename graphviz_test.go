@@ -68,6 +68,10 @@ func TestRenderMissingGraphviz(t *testing.T) {
 	if res == nil || !strings.Contains(string(res.Data), "Cannot find Graphviz") || res.Width == 0 {
 		t.Errorf("no error image: %+v", res)
 	}
+	res, err = Render(t.Context(), classSource, &Options{Format: TXT, DotPath: "/nonexistent/graphviz/dot"})
+	if res != nil || !errors.Is(err, ErrGraphvizNotFound) {
+		t.Errorf("TXT with missing dot: got (%+v, %v), want nil, ErrGraphvizNotFound", res, err)
+	}
 
 	t.Setenv("GRAPHVIZ_DOT", "")
 	for _, tc := range []struct {
