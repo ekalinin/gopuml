@@ -61,6 +61,30 @@ func TestRenderClassAndActivityTXT(t *testing.T) {
 	}
 }
 
+func TestActivitySwimlanesAcrossFormats(t *testing.T) {
+	const src = "@startuml\n|A|\nstart\n:Test a longer action;\n|B|\n:Write;\nstop\n@enduml\n"
+	blocks, err := Inspect(t.Context(), src, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []Format{SVG, TXT, PNG, TXT, SVG} {
+		opt := &Options{Format: format}
+		want, err := Render(t.Context(), src, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out bytes.Buffer
+		got, err := blocks[0].Render(t.Context(), &out, 0, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Width != want.Width || got.Height != want.Height || !bytes.Equal(out.Bytes(), want.Data) {
+			t.Errorf("%s: reused block %dx%d (%d bytes), fresh %dx%d (%d bytes)",
+				format, got.Width, got.Height, out.Len(), want.Width, want.Height, len(want.Data))
+		}
+	}
+}
+
 func TestRenderTimingDiagramAsTXTIsUnsupported(t *testing.T) {
 	// Spec scenario "TXT timing diagram": upstream draws it with its generic
 	// text output, this release reports that the format is not supported for
