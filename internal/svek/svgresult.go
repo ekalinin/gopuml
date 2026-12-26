@@ -33,6 +33,19 @@ func newSvgResult(svg string, function point2DFunction) SvgResult {
 	return SvgResult{svg: svg, function: function}
 }
 
+// SVGPosition returns the top left of the first polygon in the fragment
+// of dot's SVG, in drawing coordinates. As in solve it panics on a missing
+// polygon.
+func SVGPosition(svg string, height float64) geom.XPoint2D {
+	return svekGetMinXY(newSvgResult(svg, newYDelta(height)).extractList(svgPointsEquals))
+}
+
+// SVGPath reads a path's d attribute in drawing coordinates. It panics on
+// a malformed path, as toDotPath does.
+func SVGPath(d string, height float64) *klimt.DotPath {
+	return newSvgResult(d, newYDelta(height)).toDotPath()
+}
+
 // pointsWithThisColor is getPointsWithThisColor.
 func (s SvgResult) pointsWithThisColor(lineColor int32) *pointListIterator {
 	return newPointListIterator(s, lineColor)
