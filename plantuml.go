@@ -262,6 +262,10 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opts *Options
 		return nil, fmt.Errorf("%w: %s", ErrUnsupportedFormat, err)
 	}
 	if gerr := graphvizError(err); gerr != nil {
+		if o.Format == TXT {
+			// There is no diagnostic image for a failed text layout.
+			return nil, gerr
+		}
 		// The image shows the Graphviz error.
 		return &Result{Width: int(math.Round(img.Width)), Height: int(math.Round(img.Height)),
 			Description: b.Description, Pages: b.Pages()}, gerr

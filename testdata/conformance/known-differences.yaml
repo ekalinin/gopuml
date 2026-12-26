@@ -1,16 +1,6 @@
 # One exception per case. Only the named format and comparison kind may differ.
 # See the Conformance suite section of README.md.
 
-- id: diagram-source/class-detected
-  format: txt
-  kind: unsupported-format
-  reason: TXT output of class diagrams is rejected in this release (output-formats spec); upstream draws it
-  resolvedBy: add-class-activity-txt
-- id: diagram-source/activity-detected
-  format: txt
-  kind: unsupported-format
-  reason: TXT output of activity diagrams is rejected in this release (output-formats spec); upstream draws it
-  resolvedBy: add-class-activity-txt
 - id: vega/nonreg/group2712/down_direction
   format: svg
   kind: size

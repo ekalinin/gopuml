@@ -8,6 +8,7 @@ package export
 import (
 	"context"
 
+	"github.com/ekalinin/gopuml/internal/asciiart"
 	"github.com/ekalinin/gopuml/internal/klimt"
 	"github.com/ekalinin/gopuml/internal/klimt/color"
 	"github.com/ekalinin/gopuml/internal/klimt/font"
@@ -65,7 +66,7 @@ func (o FileFormatOption) Operation() *font.RenderOperation { return o.operation
 // DefaultStringBounder returns the text measurer of the format, upstream's
 // FileFormat.getDefaultStringBounder. charSizeHack nil means none. Formats
 // whose measurer is not ported yet (SVG_DETERMINISTIC and LATEX
-// width tables, TikZ, braille, DEBUG, ATXT, UTXT, PDF) give an
+// width tables, TikZ, braille, DEBUG, UTXT, PDF) give an
 // ErrNotImplemented error.
 func (o FileFormatOption) DefaultStringBounder(charSizeHack font.SvgCharSizeHack,
 	pragma *klimt.Pragma) (font.StringBounder, error) {
@@ -80,7 +81,11 @@ func (o FileFormatOption) DefaultStringBounder(charSizeHack font.SvgCharSizeHack
 		return nil, notImplemented(o.fileFormat, "StringBounderBraille")
 	case font.FormatDEBUG:
 		return nil, notImplemented(o.fileFormat, "StringBounderDebug")
-	case font.FormatATXT, font.FormatUTXT:
+	case font.FormatATXT:
+		b := asciiart.NewTextStringBounder(o.fileFormat)
+		b.Operation = o.operation
+		return b, nil
+	case font.FormatUTXT:
 		return nil, notImplemented(o.fileFormat, "TextStringBounder")
 	case font.FormatPDF:
 		return nil, notImplemented(o.fileFormat, "StringBounderOpenPdf")

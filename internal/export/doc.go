@@ -14,9 +14,6 @@
 // Margin, Metadata, Seed...). Dark mode is the color mapper of the format
 // option (FileFormatOption.WithColorMapper(color.DarkModeMapper)).
 //
-// SVG and PNG output are ported (and NULL, which writes nothing). TXT and
-// the other formats give an error wrapping ErrNotImplemented and naming the
-// format; their graphics plug into TextBlockExporter.createUGraphic, and
-// their text measurers into FileFormatOption.DefaultStringBounder, without
-// changing the callers. The handwritten mode is not ported either.
+// SVG, PNG and TXT output are ported (and NULL, which writes nothing).
+// Other formats and handwritten mode give an error wrapping ErrNotImplemented.
 package export
