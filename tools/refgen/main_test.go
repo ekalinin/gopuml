@@ -126,8 +126,9 @@ func TestGoRejectedOutputs(t *testing.T) {
 	for _, tc := range []struct {
 		id, source, format, file, kind string
 	}{
-		{"class", "class A", "txt", "block0-page0.atxt", conformance.UnsupportedFormat},
-		{"activity", "start\n:Read;\nstop", "txt", "block0-page0.atxt", conformance.UnsupportedFormat},
+		{"class", "class A", "utxt", "block0-page0.utxt", conformance.UnsupportedFormat},
+		{"activity", "start\n:Read;\nstop", "utxt", "block0-page0.utxt", conformance.UnsupportedFormat},
+		{"legacy", "(*) --> \"First step\"\n\"First step\" --> (*)", "txt", "block0-page0.atxt", conformance.UnsupportedFormat},
 		{"handwritten", "skinparam handwritten true\nA -> B", "svg", "block0-page0.svg", conformance.Handwritten},
 	} {
 		c := &conformance.Case{ID: tc.id, Formats: []string{tc.format}}

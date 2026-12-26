@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -251,6 +252,33 @@ func TestRealRenderStatuses(t *testing.T) {
 	}
 	srv := httptest.NewServer(h)
 	defer srv.Close()
+
+	for _, tc := range []struct{ name, src string }{
+		{"class-detected", "@startuml\nclass Order\nOrder --> Customer\n@enduml\n"},
+		{"activity-detected", "@startuml\nstart\n:Read input;\nstop\n@enduml\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want, err := os.ReadFile("../../testdata/conformance/reference/diagram-source/" + tc.name + "/block0-page0.atxt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			encoded := gopuml.Encode(tc.src)
+			r := get(t, srv, "/txt/"+encoded)
+			checkStatus(t, r, http.StatusOK)
+			checkHeaders(t, r.header, map[string]string{
+				"Content-Type":             "text/plain",
+				"X-PlantUML-Diagram-Error": "",
+			})
+			if r.body != string(want) {
+				t.Errorf("TXT body %q, want %q", r.body, want)
+			}
+			r = get(t, srv, "/utxt/"+encoded)
+			checkStatus(t, r, http.StatusBadRequest)
+			if r.body != "" || !strings.Contains(r.header.Get("X-PlantUML-Diagram-Error"), "UTXT output is not supported") {
+				t.Errorf("UTXT body %q, headers %v", r.body, r.header)
+			}
+		})
+	}
 
 	for _, tc := range []struct {
 		edge          string
