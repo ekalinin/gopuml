@@ -206,11 +206,47 @@ of server URLs.
 ./plantuml --http-server:8080
 ```
 
-It serves `GET /svg/<encoded>`, `/png/<encoded>`, `/txt/<encoded>`,
-`/utxt/<encoded>` (also under `/plantuml/`, and the `d`-prefixed dark mode
-routes), `POST /render` with a JSON body, `/coder`, `/check`, `/language` and
-`/serverinfo`. It runs in the `INTERNET` security profile, limits request
-bodies to 1 MiB and renders for at most 60 seconds.
+The CLI listens on port 8080 by default. It serves `GET /svg/<encoded>`,
+`/png/<encoded>`, `/txt/<encoded>`, `/utxt/<encoded>`, dark mode routes,
+`POST /svg`, `/png` and `/txt` with raw source, `POST /render` with a JSON body,
+`/coder`, `/check`, `/language` and `/serverinfo`. All routes also work under
+`/plantuml/`.
+
+To embed the same handler in a Go application, mount it on your own mux.
+This example serves the full API under `/plantuml/` and also accepts raw
+source at `POST /svg`. The application chooses the address and owns shutdown.
+
+```go
+package main
+
+import (
+	"log"
+	"net/http"
+
+	"github.com/ekalinin/gopuml/server"
+)
+
+func routes() http.Handler {
+	h, err := server.New(server.Config{})
+	if err != nil {
+		log.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/plantuml/", h)
+	mux.Handle("POST /svg", h)
+	return mux
+}
+
+func main() {
+	log.Fatal(http.ListenAndServe("127.0.0.1:9090", routes()))
+}
+```
+
+The zero value of `server.Config` uses the same defaults as the CLI.
+`SecurityProfile` defaults to `PLANTUML_SECURITY_PROFILE` or `INTERNET` if
+the variable is unset or unrecognized. An unknown explicit profile returns
+an error. `MaxBodySize` limits request bodies and decoded sources to 1 MiB
+by default. `Timeout` defaults to 60 seconds per request.
 
 ## WebAssembly
 
