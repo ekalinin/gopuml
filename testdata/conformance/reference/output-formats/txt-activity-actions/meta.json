@@ -1,0 +1,6 @@
+{
+  "id": "output-formats/txt-activity-actions",
+  "blocks": [
+    {"index": 0, "name": null, "type": "ACTIVITY", "description": "activity3", "pages": 1, "renders": [{"file": "block0-page0.atxt", "width": 67, "height": 196, "status": 0}]}
+  ]
+}

@@ -6,6 +6,7 @@ formats: [svg, txt]
 scenarios:
   - "diagram-source: Supported family"
   - "diagram-source: Class diagram detected"
+  - "output-formats: TXT for a class diagram"
 ---
 @startuml
 class Order

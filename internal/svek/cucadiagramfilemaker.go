@@ -92,18 +92,15 @@ func (l Layout) resolve(ctx context.Context) (le *layoutEngine, version dot.Grap
 		}
 		return le, modernGraphvizVersion
 	}
-	var engine dot.Engine = &dot.Gogv{Timeout: l.Config.Timeout}
-	if execSupported {
-		var err error
-		if engine, err = l.Config.NewEngine(); err != nil {
-			var nf *dot.NotFoundError
-			if errors.As(err, &nf) {
-				le.notFound = nf
-			} else {
-				le.notFound = &dot.NotFoundError{State: dot.NullUndefined}
-			}
-			return le, dot.DefaultGraphvizVersion
+	engine, err := l.NewEngine()
+	if err != nil {
+		var nf *dot.NotFoundError
+		if errors.As(err, &nf) {
+			le.notFound = nf
+		} else {
+			le.notFound = &dot.NotFoundError{State: dot.NullUndefined}
 		}
+		return le, dot.DefaultGraphvizVersion
 	}
 	le.engine = engine
 	switch e := engine.(type) {
@@ -115,21 +112,25 @@ func (l Layout) resolve(ctx context.Context) (le *layoutEngine, version dot.Grap
 	return le, modernGraphvizVersion
 }
 
+// NewEngine selects the layout engine without probing the Graphviz version.
+// The posimo graph and RenderFormat have no version-specific workarounds.
+func (l Layout) NewEngine() (dot.Engine, error) {
+	if l.Engine != nil {
+		return l.Engine, nil
+	}
+	if execSupported {
+		return l.Config.NewEngine()
+	}
+	return &dot.Gogv{Timeout: l.Config.Timeout}, nil
+}
+
 // RenderFormat writes the DOT source in an output format of dot with the
-// engine of the layout, chosen as resolve chooses it: Engine when it is a
-// dot.Renderer, the engine that Config chooses when the platform can run
-// programs, the built-in engine otherwise. A named dot that cannot be used
-// gives its *dot.NotFoundError.
+// engine of the layout. A named dot that cannot be used gives its
+// *dot.NotFoundError.
 func (l Layout) RenderFormat(ctx context.Context, src, format string) ([]byte, error) {
-	var engine dot.Engine = &dot.Gogv{Timeout: l.Config.Timeout}
-	switch {
-	case l.Engine != nil:
-		engine = l.Engine
-	case execSupported:
-		var err error
-		if engine, err = l.Config.NewEngine(); err != nil {
-			return nil, err
-		}
+	engine, err := l.NewEngine()
+	if err != nil {
+		return nil, err
 	}
 	r, ok := engine.(dot.Renderer)
 	if !ok {

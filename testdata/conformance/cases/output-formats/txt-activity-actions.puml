@@ -1,0 +1,12 @@
+---
+id: output-formats/txt-activity-actions
+family: uml
+type: activity
+formats: [txt]
+---
+@startuml
+start
+:Read input;
+:Write output;
+stop
+@enduml

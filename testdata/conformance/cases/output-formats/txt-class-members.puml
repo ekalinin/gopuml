@@ -1,0 +1,12 @@
+---
+id: output-formats/txt-class-members
+family: uml
+type: class
+formats: [txt]
+---
+@startuml
+class Account {
+  -balance : int
+  +deposit(amount)
+}
+@enduml

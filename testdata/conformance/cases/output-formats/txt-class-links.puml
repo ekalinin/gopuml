@@ -1,0 +1,11 @@
+---
+id: output-formats/txt-class-links
+family: uml
+type: class
+formats: [txt]
+---
+@startuml
+class Start
+Start --> Middle
+Middle --> Finish
+@enduml

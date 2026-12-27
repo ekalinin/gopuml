@@ -61,7 +61,7 @@ var ErrNotDrawable = errors.New("drawing of this diagram is not implemented yet"
 var ErrUnsupportedFormat = errors.New("output format not supported for this diagram type")
 
 // UnsupportedFormatError is an output format a diagram type does not have
-// in this release, such as TXT for a class diagram (upstream has it).
+// in this release, such as UTXT for a class diagram.
 type UnsupportedFormatError struct {
 	Format font.FileFormat
 	Type   core.DiagramType
@@ -292,18 +292,19 @@ func (b *Block) Render(ctx context.Context, w io.Writer, page int, opt Options) 
 func (b *Block) render(ctx context.Context, w io.Writer, page int, fo export.FileFormatOption) (ImageData, error) {
 	// Error, unsupported and welcome images.
 	if errdiagram.Handles(b.Diagram) {
+		if fo.FileFormat() == font.FormatATXT {
+			return ImageData{}, &export.NotImplementedError{Format: font.FormatATXT, What: "diagnostic image"}
+		}
 		data, err := errdiagram.Export(w, b.Diagram, errdiagram.Source{Data: b.Data, Raw: b.Raw}, fo)
 		if err != nil {
 			return ImageData{}, err
 		}
 		return ImageData{Width: float64(data.Width()), Height: float64(data.Height()), Status: data.Status()}, nil
 	}
-	// Only sequence, gantt and WBS diagrams have the text formats in this
-	// release. Dot diagrams are not typed diagrams, as upstream's.
+	// Dot diagrams are not typed diagrams, as upstream's.
 	format := fo.FileFormat()
 	if format == font.FormatATXT || format == font.FormatUTXT {
-		if d, ok := b.Diagram.(core.TypedDiagram); ok && d.DiagramType() != core.Sequence &&
-			d.DiagramType() != core.Gantt && d.DiagramType() != core.WBS {
+		if d, ok := b.Diagram.(core.TypedDiagram); ok && !supportsText(d, format) {
 			return ImageData{}, &UnsupportedFormatError{Format: format, Type: d.DiagramType()}
 		}
 		if _, ok := b.Diagram.(*directdot.PSystemDot); ok {
@@ -342,6 +343,20 @@ func (b *Block) render(ctx context.Context, w io.Writer, page int, fo export.Fil
 		}
 	}
 	return ImageData{}, ErrNotDrawable
+}
+
+func supportsText(d core.TypedDiagram, format font.FileFormat) bool {
+	// Both activity syntaxes report core.Activity. Only the new one
+	// uses the generic TXT graphic.
+	switch d.(type) {
+	case *classdiagram.ClassDiagram, *activitydiagram3.ActivityDiagram3:
+		return format == font.FormatATXT
+	}
+	switch d.DiagramType() {
+	case core.Sequence, core.Gantt, core.WBS:
+		return true
+	}
+	return false
 }
 
 // DrawableDiagram is a diagram that draws its pages, as upstream's

@@ -245,6 +245,31 @@ func TestWasmClassDiagram(t *testing.T) {
 	renderMatchesNative(t, "@startuml\nclass A\nclass B\nA --> B\n@enduml\n")
 }
 
+func TestWasmClassAndActivityTXT(t *testing.T) {
+	for _, tc := range []struct{ name, src string }{
+		{"class-detected", "@startuml\nclass Order\nOrder --> Customer\n@enduml\n"},
+		{"activity-detected", "@startuml\nstart\n:Read input;\nstop\n@enduml\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want, err := os.ReadFile("../../testdata/conformance/reference/diagram-source/" + tc.name + "/block0-page0.atxt")
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := renderInNode(t, tc.src, map[string]any{"format": "txt"})
+			if r.Error != nil || r.Data == nil {
+				t.Fatalf("WASM TXT returned data %v, error %+v", r.Data != nil, r.Error)
+			}
+			if *r.Data != string(want) {
+				t.Errorf("WASM TXT %q, want %q", *r.Data, want)
+			}
+			r = renderInNode(t, tc.src, map[string]any{"format": "utxt"})
+			if r.Error == nil || r.Error.Kind != "unsupported-format" || r.Data != nil {
+				t.Errorf("WASM UTXT returned data %v, error %+v", r.Data != nil, r.Error)
+			}
+		})
+	}
+}
+
 func TestWasmDescriptionDiagram(t *testing.T) {
 	// Spec scenario "Description diagram in WASM".
 	renderMatchesNative(t, "@startuml\nnode Server\ndatabase Orders\nServer --> Orders\n@enduml\n")

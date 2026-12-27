@@ -40,10 +40,10 @@ supported diagram type apart from dot diagrams.
 | Diagram type | SVG | PNG | TXT / UTXT |
 |---|---|---|---|
 | Sequence | yes | yes | yes |
-| Class and object | yes | yes | no |
+| Class and object | yes | yes | TXT only (unreleased) |
 | Use case, component, deployment and archimate | yes | yes | no |
 | State | yes | yes | no |
-| Activity (new syntax) | yes | yes | no |
+| Activity (new syntax) | yes | yes | TXT only (unreleased) |
 | Activity (legacy syntax) | yes | yes | no |
 | Packet | yes | yes | no |
 | Gantt | yes | yes | yes |
@@ -74,8 +74,8 @@ reported with an explicit
 "... diagrams are not supported yet" error image instead of a wrong drawing.
 
 Compatibility is measured against upstream PlantUML v1.2026.9 with a
-conformance suite of 1050 cases (upstream's Vega test corpus plus curated
-cases). Of these, 1003 pass, with 43 documented known differences
+conformance suite of 1054 cases (upstream's Vega test corpus plus curated
+cases). Of these, 1008 pass, with 42 documented known differences
 (`testdata/conformance/known-differences.yaml`) and 4 cases of diagram types
 that are not supported yet. Most SVG outputs are byte-identical to upstream's,
 except the encoded source in `<?plantuml-src ...?>`, which uses a different

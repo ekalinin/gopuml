@@ -24,14 +24,13 @@ func (d *ClassDiagram) ExportDiagram(w io.Writer, index int,
 }
 
 // ExportDiagramContext draws the diagram in an output format, as
-// upstream's UgDiagram.exportDiagram: the graph laid out by Graphviz dot
-// (internal/svek) with the annotations around it. The dot executable and
-// its timeout come from the render context of the diagram; cancelling ctx
-// stops dot and returns the context's error without output.
+// upstream's UgDiagram.exportDiagram. The dot executable and its timeout
+// come from the render context of the diagram. Cancelling ctx during
+// layout stops dot and returns the context's error without output.
 //
-// A layout error (dot missing, failing or timed out) is returned together
-// with the data of the image, which shows the error. The text formats and
-// XMI are not ported yet.
+// For graphical formats a layout error (dot missing, failing or timed
+// out) comes with the image showing it. ASCII text uses a separate layout
+// for multiple entities and returns the error without output.
 func (d *ClassDiagram) ExportDiagramContext(ctx context.Context, w io.Writer, index int,
 	fileFormatOption export.FileFormatOption) (export.ImageData, error) {
 	return d.ExportDiagramLayout(ctx, w, index, fileFormatOption, svek.LayoutFromContext(d.RenderContext()))
@@ -42,7 +41,12 @@ func (d *ClassDiagram) ExportDiagramLayout(ctx context.Context, w io.Writer, ind
 	fileFormatOption export.FileFormatOption, layout svek.Layout) (export.ImageData, error) {
 	format := fileFormatOption.FileFormat()
 	switch {
-	case format == font.FormatATXT || format == font.FormatUTXT:
+	case format == font.FormatATXT:
+		if err := d.exportTxt(ctx, w, layout); err != nil {
+			return nil, err
+		}
+		return export.ImageDataOK(), nil
+	case format == font.FormatUTXT:
 		return nil, &export.NotImplementedError{Format: format, What: "CucaDiagramTxtMaker"}
 	case format.IsXmi():
 		return nil, &export.NotImplementedError{Format: format, What: "CucaDiagramXmiMaker"}

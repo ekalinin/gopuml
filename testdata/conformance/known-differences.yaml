@@ -1,16 +1,10 @@
 # One exception per case. Only the named format and comparison kind may differ.
 # See the Conformance suite section of README.md.
 
-- id: diagram-source/class-detected
+- id: output-formats/txt-class-opposite-links
   format: txt
-  kind: unsupported-format
-  reason: TXT output of class diagrams is rejected in this release (output-formats spec); upstream draws it
-  resolvedBy: add-class-activity-txt
-- id: diagram-source/activity-detected
-  format: txt
-  kind: unsupported-format
-  reason: TXT output of activity diagrams is rejected in this release (output-formats spec); upstream draws it
-  resolvedBy: add-class-activity-txt
+  kind: text
+  reason: "For opposite links on the same rank, gogv gives each curve equal endpoint heights. The TXT exporter draws a horizontal line. Graphviz 14.0.1 gives the endpoints different heights, so PlantUML leaves a gap."
 - id: vega/nonreg/group2712/down_direction
   format: svg
   kind: size

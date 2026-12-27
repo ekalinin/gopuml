@@ -1,0 +1,12 @@
+---
+id: output-formats/txt-class-opposite-links
+family: uml
+type: class
+formats: [txt]
+---
+@startuml
+class A
+class B
+B -> A
+A -> B
+@enduml
