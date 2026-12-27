@@ -36,7 +36,7 @@ The system SHALL render any supported diagram to a PNG image. Unless metadata is
 
 ### Requirement: Text output
 
-The system SHALL render sequence diagrams as ASCII art (TXT, file suffix `.atxt`) and as Unicode box-drawing art (UTXT, file suffix `.utxt`), with the same layout rules as upstream. The system SHALL render gantt diagrams as upstream's table of tasks, drawn in ASCII for both TXT and UTXT, as upstream does. The system SHALL render WBS diagrams as upstream's boxes of the root and of its children, drawn in ASCII for both TXT and UTXT, as upstream does.
+The system SHALL render sequence diagrams as ASCII TXT (`.atxt`) and Unicode UTXT (`.utxt`) with upstream layout. Gantt task tables and WBS root and child boxes SHALL use ASCII for both. In TXT, class diagrams SHALL draw upstream boxes and links. New activity diagrams SHALL place labels on upstream's padded text grid, including blank lines and indentation, as upstream does.
 
 #### Scenario: ASCII sequence diagram
 
@@ -64,12 +64,13 @@ The system SHALL output the preprocessed source of each block as text (PREPROC, 
 
 ### Requirement: Unsupported format for a diagram type
 
-When the requested format is not available for a diagram type in this change (for example TXT for a class diagram, which upstream supports and a follow-up change adds, or any format outside this change), the system SHALL report an error naming the format and the diagram type, and SHALL NOT produce an empty or partial file.
+The system SHALL report unavailable formats by name and diagram type and leave no empty or partial file. Class and new activity diagrams support TXT only among the two text formats. Unsupported UTXT requests for these types SHALL retain the existing rejection.
 
 #### Scenario: TXT for a class diagram
 
-- **WHEN** a class diagram is rendered as TXT
-- **THEN** the system reports that TXT output is not supported for class diagrams and produces no output file
+- **WHEN** `@startuml`, `class Order`, `Order --> Customer`, `@enduml` is rendered as TXT
+- **THEN** the output shows ASCII boxes for `Order` and `Customer` joined vertically, as upstream does
+- **AND** requesting UTXT for the same diagram reports the unsupported format and leaves no file
 
 ### Requirement: Disabling metadata
 
