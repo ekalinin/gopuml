@@ -476,7 +476,7 @@ func checkReleaseNotes(tag, notes, readme string) error {
 			switch tag {
 			case "v0.1.0", "v0.2.0", "v0.3.0", "v0.4.0", "v0.5.0", "v0.6.0":
 				if row == "| Class and object | yes | yes | no |" || row == "| Activity (new syntax) | yes | yes | no |" {
-					row = strings.Replace(row, "| no |", "| TXT only (unreleased) |", 1)
+					row = strings.Replace(row, "| no |", "| TXT only |", 1)
 				}
 			}
 			if !strings.Contains("\n"+table+"\n", "\n"+row+"\n") {
