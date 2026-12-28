@@ -5,7 +5,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="gopuml-release" content="v0.6.0">
+<meta name="gopuml-release" content="v0.7.0">
 <meta name="description" content="gopuml is a Go reimplementation of PlantUML 1.2026.9: a command line, a Go library, an HTTP server and a WebAssembly module. No JVM is needed.">
 <meta name="color-scheme" content="light dark">
 <title>gopuml - PlantUML, without the JVM</title>
@@ -32,7 +32,7 @@
     <h1 id="hero-title">PlantUML,<br><span class="nowrap">without the JVM.</span></h1>
     <p class="lede">gopuml is a Go reimplementation of <a href="https://plantuml.com">PlantUML</a> 1.2026.9 (MIT variant). It reads the same diagram language and produces the same SVG, PNG and text output.</p>
     <p class="actions">
-      <a class="button primary" href="#install">Install v0.6.0</a>
+      <a class="button primary" href="#install">Install v0.7.0</a>
       <a class="button" href="#playground">Try it in the browser</a>
       <a class="button" href="https://github.com/ekalinin/gopuml">Source on GitHub</a>
     </p>
@@ -48,7 +48,7 @@ Alice &lt;-- Bob: Another authentication Response
 @enduml</code></pre>
     <p class="sheet-command"><code>$ plantuml --svg diagram.puml</code></p>
     <div class="sheet-paper">
-      <img src="hero.svg" width="306" height="218" alt="Sequence diagram rendered by gopuml v0.6.0: Alice sends Bob two authentication requests, and Bob answers each with an authentication response.">
+      <img src="hero.svg" width="306" height="218" alt="Sequence diagram rendered by gopuml v0.7.0: Alice sends Bob two authentication requests, and Bob answers each with an authentication response.">
     </div>
   </figure>
 </section>
@@ -83,7 +83,7 @@ Alice &lt;-- Bob: Another authentication Response
 
 <section id="playground" aria-labelledby="playground-title">
   <h2 id="playground-title">Playground</h2>
-  <p>Browse an example and download its SVG. Click or tab into the source editor to load gopuml v0.6.0 and render your edits in this page.<!-- library-help --></p>
+  <p>Browse an example and download its SVG. Click or tab into the source editor to load gopuml v0.7.0 and render your edits in this page.<!-- library-help --></p>
   <aside class="note">The editor renders SVG for every type in the table below except DOT. DOT diagrams show upstream's "This feature has been suppressed" notice in the <code>SANDBOX</code> security profile of the module. Class, object, use case, component, deployment, state, legacy activity, Chen EER, JSON, YAML and HCL diagrams are laid out by gogv, as in the native build.</aside>
   <div class="pg" hidden>
     <div class="pg-bar">
@@ -112,10 +112,10 @@ Alice &lt;-- Bob: Another authentication Response
       </thead>
       <tbody>
         <tr><th scope="row">Sequence</th><td>yes</td><td>yes</td><td>yes</td></tr>
-        <tr><th scope="row">Class and object</th><td>yes</td><td>yes</td><td>TXT only (unreleased)</td></tr>
+        <tr><th scope="row">Class and object</th><td>yes</td><td>yes</td><td>TXT only</td></tr>
         <tr><th scope="row">Use case, component, deployment and archimate</th><td>yes</td><td>yes</td><td>no</td></tr>
         <tr><th scope="row">State</th><td>yes</td><td>yes</td><td>no</td></tr>
-        <tr><th scope="row">Activity (new syntax)</th><td>yes</td><td>yes</td><td>TXT only (unreleased)</td></tr>
+        <tr><th scope="row">Activity (new syntax)</th><td>yes</td><td>yes</td><td>TXT only</td></tr>
         <tr><th scope="row">Activity (legacy syntax)</th><td>yes</td><td>yes</td><td>no</td></tr>
         <tr><th scope="row">Packet</th><td>yes</td><td>yes</td><td>no</td></tr>
         <tr><th scope="row">Gantt</th><td>yes</td><td>yes</td><td>yes</td></tr>
@@ -139,46 +139,46 @@ Alice &lt;-- Bob: Another authentication Response
 
 <section id="install" aria-labelledby="install-title">
   <h2 id="install-title">Install</h2>
-  <p>The <a href="https://github.com/ekalinin/gopuml/releases">release</a> includes CLI archives for Linux, macOS and Windows on amd64 and arm64, a standalone WebAssembly archive and a separate playground archive. <code>checksums.txt</code> lists the SHA-256 of every archive. Download the archive of your system and <code>checksums.txt</code> from the <a href="https://github.com/ekalinin/gopuml/releases/tag/v0.6.0">page of v0.6.0</a>, or with the GitHub CLI:</p>
-  <pre><code>gh release download v0.6.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt</code></pre>
+  <p>The <a href="https://github.com/ekalinin/gopuml/releases">release</a> includes CLI archives for Linux, macOS and Windows on amd64 and arm64, a standalone WebAssembly archive and a separate playground archive. <code>checksums.txt</code> lists the SHA-256 of every archive. Download the archive of your system and <code>checksums.txt</code> from the <a href="https://github.com/ekalinin/gopuml/releases/tag/v0.7.0">page of v0.7.0</a>, or with the GitHub CLI:</p>
+  <pre><code>gh release download v0.7.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt</code></pre>
   <p>or with <code>curl</code>:</p>
-  <pre><code>curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.6.0/gopuml_0.6.0_darwin_arm64.tar.gz
-curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.6.0/checksums.txt</code></pre>
+  <pre><code>curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.7.0/gopuml_0.7.0_darwin_arm64.tar.gz
+curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.7.0/checksums.txt</code></pre>
   <p>then check and unpack it:</p>
   <pre><code>shasum -a 256 --ignore-missing -c checksums.txt   # sha256sum on linux
-tar xzf gopuml_0.6.0_darwin_arm64.tar.gz plantuml
+tar xzf gopuml_0.7.0_darwin_arm64.tar.gz plantuml
 ./plantuml --version</code></pre>
   <aside class="note">The macOS binaries are not signed. When a browser downloaded the archive, macOS blocks the binary until its quarantine attribute is removed: <code>xattr -d com.apple.quarantine plantuml</code></aside>
   <p>With Go 1.26 or later, the command line can also be installed from source:</p>
-  <pre><code>go install github.com/ekalinin/gopuml/cmd/plantuml@v0.6.0</code></pre>
+  <pre><code>go install github.com/ekalinin/gopuml/cmd/plantuml@v0.7.0</code></pre>
 </section>
 
 <section id="comparison" aria-labelledby="comparison-title">
   <h2 id="comparison-title">Compared with PlantUML on Java</h2>
   <p>The table shows median SVG rendering times for the Java CLI, gopuml with the same external Graphviz where applicable, and gopuml with its built-in layout. JSON, YAML and HCL use the built-in layout in both gopuml columns. DOT timings cover cases that allow SVG drawing. Each start run renders one sequence diagram with <code>-tsvg -pipe</code>. Each rendering run processes the cases of a diagram type together with <code>-tsvg -o &lt;dir&gt;</code>.</p>
   <div class="scroll">
-    <table class="lifelines" style="--max: 957">
+    <table class="lifelines" style="--max: 2930">
       <thead>
         <tr><td></td><th scope="col" class="java"><span>PlantUML 1.2026.9 (Java)</span></th><th scope="col" class="go"><span>gopuml (dot)</span></th><th scope="col" class="gogv"><span>gopuml (gogv)</span></th></tr>
       </thead>
       <tbody>
-        <tr><th scope="row">Start time (one small sequence diagram)</th><td class="java" style="--t: 661">661 ms</td><td class="go" style="--t: 15">15 ms</td><td class="gogv" style="--t: 15">15 ms</td></tr>
-        <tr><th scope="row">Rendering: sequence (100 cases)</th><td class="java" style="--t: 957">957 ms (9.6 ms per case)</td><td class="go" style="--t: 129">129 ms (1.3 ms per case)</td><td class="gogv" style="--t: 111">111 ms (1.1 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: class (23 cases)</th><td class="java" style="--t: 807">807 ms (35 ms per case)</td><td class="go" style="--t: 91">91 ms (4.0 ms per case)</td><td class="gogv" style="--t: 35">35 ms (1.5 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: description (24 cases)</th><td class="java" style="--t: 913">913 ms (38 ms per case)</td><td class="go" style="--t: 137">137 ms (5.7 ms per case)</td><td class="gogv" style="--t: 70">70 ms (2.9 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: state (21 cases)</th><td class="java" style="--t: 788">788 ms (38 ms per case)</td><td class="go" style="--t: 144">144 ms (6.9 ms per case)</td><td class="gogv" style="--t: 38">38 ms (1.8 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: activity (30 cases)</th><td class="java" style="--t: 787">787 ms (26 ms per case)</td><td class="go" style="--t: 105">105 ms (3.5 ms per case)</td><td class="gogv" style="--t: 43">43 ms (1.4 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: packet (17 cases)</th><td class="java" style="--t: 639">639 ms (38 ms per case)</td><td class="go" style="--t: 18">18 ms (1.0 ms per case)</td><td class="gogv" style="--t: 16">16 ms (0.9 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: gantt (68 cases)</th><td class="java" style="--t: 723">723 ms (11 ms per case)</td><td class="go" style="--t: 31">31 ms (0.4 ms per case)</td><td class="gogv" style="--t: 31">31 ms (0.5 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: mindmap (30 cases)</th><td class="java" style="--t: 627">627 ms (21 ms per case)</td><td class="go" style="--t: 18">18 ms (0.6 ms per case)</td><td class="gogv" style="--t: 19">19 ms (0.6 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: wbs (40 cases)</th><td class="java" style="--t: 628">628 ms (16 ms per case)</td><td class="go" style="--t: 19">19 ms (0.5 ms per case)</td><td class="gogv" style="--t: 19">19 ms (0.5 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: timing (68 cases)</th><td class="java" style="--t: 739">739 ms (11 ms per case)</td><td class="go" style="--t: 44">44 ms (0.7 ms per case)</td><td class="gogv" style="--t: 45">45 ms (0.7 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: salt (39 cases)</th><td class="java" style="--t: 624">624 ms (16 ms per case)</td><td class="go" style="--t: 17">17 ms (0.4 ms per case)</td><td class="gogv" style="--t: 18">18 ms (0.4 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: chen_eer (31 cases)</th><td class="java" style="--t: 747">747 ms (24 ms per case)</td><td class="go" style="--t: 107">107 ms (3.4 ms per case)</td><td class="gogv" style="--t: 19">19 ms (0.6 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: dot (8 cases)</th><td class="java" style="--t: 617">617 ms (77 ms per case)</td><td class="go" style="--t: 76">76 ms (9.5 ms per case)</td><td class="gogv" style="--t: 12">12 ms (1.4 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: json (19 cases)</th><td class="java" style="--t: 721">721 ms (38 ms per case)</td><td class="go" style="--t: 27">27 ms (1.4 ms per case)</td><td class="gogv" style="--t: 28">28 ms (1.4 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: yaml (12 cases)</th><td class="java" style="--t: 641">641 ms (53 ms per case)</td><td class="go" style="--t: 17">17 ms (1.4 ms per case)</td><td class="gogv" style="--t: 17">17 ms (1.4 ms per case)</td></tr>
-        <tr><th scope="row">Rendering: hcl (11 cases)</th><td class="java" style="--t: 638">638 ms (58 ms per case)</td><td class="go" style="--t: 18">18 ms (1.7 ms per case)</td><td class="gogv" style="--t: 17">17 ms (1.5 ms per case)</td></tr>
+        <tr><th scope="row">Start time (one small sequence diagram)</th><td class="java" style="--t: 804">804 ms</td><td class="go" style="--t: 14">14 ms</td><td class="gogv" style="--t: 14">14 ms</td></tr>
+        <tr><th scope="row">Rendering: sequence (100 cases)</th><td class="java" style="--t: 1180">1.18 s (12 ms per case)</td><td class="go" style="--t: 190">190 ms (1.9 ms per case)</td><td class="gogv" style="--t: 187">187 ms (1.9 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: class (26 cases)</th><td class="java" style="--t: 2430">2.43 s (94 ms per case)</td><td class="go" style="--t: 130">130 ms (5.0 ms per case)</td><td class="gogv" style="--t: 70">70 ms (2.7 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: description (24 cases)</th><td class="java" style="--t: 2930">2.93 s (122 ms per case)</td><td class="go" style="--t: 233">233 ms (9.7 ms per case)</td><td class="gogv" style="--t: 96">96 ms (4.0 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: state (21 cases)</th><td class="java" style="--t: 1100">1.10 s (52 ms per case)</td><td class="go" style="--t: 158">158 ms (7.5 ms per case)</td><td class="gogv" style="--t: 36">36 ms (1.7 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: activity (31 cases)</th><td class="java" style="--t: 1000">1.00 s (32 ms per case)</td><td class="go" style="--t: 187">187 ms (6.0 ms per case)</td><td class="gogv" style="--t: 83">83 ms (2.7 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: packet (17 cases)</th><td class="java" style="--t: 976">976 ms (57 ms per case)</td><td class="go" style="--t: 28">28 ms (1.6 ms per case)</td><td class="gogv" style="--t: 22">22 ms (1.3 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: gantt (68 cases)</th><td class="java" style="--t: 1030">1.03 s (15 ms per case)</td><td class="go" style="--t: 33">33 ms (0.5 ms per case)</td><td class="gogv" style="--t: 33">33 ms (0.5 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: mindmap (30 cases)</th><td class="java" style="--t: 899">899 ms (30 ms per case)</td><td class="go" style="--t: 23">23 ms (0.8 ms per case)</td><td class="gogv" style="--t: 20">20 ms (0.7 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: wbs (40 cases)</th><td class="java" style="--t: 851">851 ms (21 ms per case)</td><td class="go" style="--t: 22">22 ms (0.6 ms per case)</td><td class="gogv" style="--t: 23">23 ms (0.6 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: timing (68 cases)</th><td class="java" style="--t: 2120">2.12 s (31 ms per case)</td><td class="go" style="--t: 62">62 ms (0.9 ms per case)</td><td class="gogv" style="--t: 51">51 ms (0.7 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: salt (39 cases)</th><td class="java" style="--t: 941">941 ms (24 ms per case)</td><td class="go" style="--t: 45">45 ms (1.2 ms per case)</td><td class="gogv" style="--t: 36">36 ms (0.9 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: chen_eer (31 cases)</th><td class="java" style="--t: 992">992 ms (32 ms per case)</td><td class="go" style="--t: 176">176 ms (5.7 ms per case)</td><td class="gogv" style="--t: 38">38 ms (1.2 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: dot (8 cases)</th><td class="java" style="--t: 848">848 ms (106 ms per case)</td><td class="go" style="--t: 128">128 ms (16 ms per case)</td><td class="gogv" style="--t: 13">13 ms (1.7 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: json (19 cases)</th><td class="java" style="--t: 835">835 ms (44 ms per case)</td><td class="go" style="--t: 26">26 ms (1.4 ms per case)</td><td class="gogv" style="--t: 26">26 ms (1.4 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: yaml (12 cases)</th><td class="java" style="--t: 755">755 ms (63 ms per case)</td><td class="go" style="--t: 14">14 ms (1.2 ms per case)</td><td class="gogv" style="--t: 14">14 ms (1.2 ms per case)</td></tr>
+        <tr><th scope="row">Rendering: hcl (11 cases)</th><td class="java" style="--t: 770">770 ms (70 ms per case)</td><td class="go" style="--t: 18">18 ms (1.6 ms per case)</td><td class="gogv" style="--t: 18">18 ms (1.6 ms per case)</td></tr>
       </tbody>
     </table>
   </div>
@@ -195,10 +195,10 @@ tar xzf gopuml_0.6.0_darwin_arm64.tar.gz plantuml
 
 <section id="conformance" aria-labelledby="conformance-title">
   <h2 id="conformance-title">Conformance</h2>
-  <p><code>make conformance REQUIRE=all</code> compares v0.6.0 with upstream PlantUML 1.2026.9 on 1050 cases (upstream's Vega test corpus plus curated cases):</p>
+  <p><code>make conformance REQUIRE=all</code> compares v0.7.0 with upstream PlantUML 1.2026.9 on 1054 cases (upstream's Vega test corpus plus curated cases):</p>
   <ul class="tally">
-    <li><strong>1003</strong> cases pass</li>
-    <li><strong>43</strong> cases are documented known differences (<code>testdata/conformance/known-differences.yaml</code>)</li>
+    <li><strong>1008</strong> cases pass</li>
+    <li><strong>42</strong> cases are documented known differences (<code>testdata/conformance/known-differences.yaml</code>)</li>
     <li><strong>4</strong> cases are diagram types that are not supported yet</li>
     <li><strong>0</strong> cases fail</li>
   </ul>

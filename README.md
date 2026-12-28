@@ -23,11 +23,11 @@ has every diagram type and how the times are measured.
 
 | | PlantUML | gopuml (dot) | gopuml (gogv) |
 |---|---:|---:|---:|
-| Start time (one small sequence diagram) | 661 ms | 15 ms | 15 ms |
-| Rendering: packet (17 cases) | 639 ms (38 ms per case) | 18 ms (1.0 ms per case) | 16 ms (0.9 ms per case) |
-| Rendering: mindmap (30 cases) | 627 ms (21 ms per case) | 18 ms (0.6 ms per case) | 19 ms (0.6 ms per case) |
-| Rendering: salt (39 cases) | 624 ms (16 ms per case) | 17 ms (0.4 ms per case) | 18 ms (0.4 ms per case) |
-| Rendering: chen_eer (31 cases) | 747 ms (24 ms per case) | 107 ms (3.4 ms per case) | 19 ms (0.6 ms per case) |
+| Start time (one small sequence diagram) | 804 ms | 14 ms | 14 ms |
+| Rendering: packet (17 cases) | 976 ms (57 ms per case) | 28 ms (1.6 ms per case) | 22 ms (1.3 ms per case) |
+| Rendering: mindmap (30 cases) | 899 ms (30 ms per case) | 23 ms (0.8 ms per case) | 20 ms (0.7 ms per case) |
+| Rendering: salt (39 cases) | 941 ms (24 ms per case) | 45 ms (1.2 ms per case) | 36 ms (0.9 ms per case) |
+| Rendering: chen_eer (31 cases) | 992 ms (32 ms per case) | 176 ms (5.7 ms per case) | 38 ms (1.2 ms per case) |
 
 The [landing page](https://ekalinin.github.io/gopuml/) has a
 [playground](https://ekalinin.github.io/gopuml/#playground) where you can
@@ -40,10 +40,10 @@ supported diagram type apart from dot diagrams.
 | Diagram type | SVG | PNG | TXT / UTXT |
 |---|---|---|---|
 | Sequence | yes | yes | yes |
-| Class and object | yes | yes | TXT only (unreleased) |
+| Class and object | yes | yes | TXT only |
 | Use case, component, deployment and archimate | yes | yes | no |
 | State | yes | yes | no |
-| Activity (new syntax) | yes | yes | TXT only (unreleased) |
+| Activity (new syntax) | yes | yes | TXT only |
 | Activity (legacy syntax) | yes | yes | no |
 | Packet | yes | yes | no |
 | Gantt | yes | yes | yes |
@@ -93,21 +93,21 @@ Download the archive of your system and `checksums.txt` from the release page,
 or with the GitHub CLI:
 
 ```sh
-gh release download v0.6.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt
+gh release download v0.7.0 --repo ekalinin/gopuml -p '*_darwin_arm64.tar.gz' -p checksums.txt
 ```
 
 or with `curl`:
 
 ```sh
-curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.6.0/gopuml_0.6.0_darwin_arm64.tar.gz
-curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.6.0/checksums.txt
+curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.7.0/gopuml_0.7.0_darwin_arm64.tar.gz
+curl -fLO https://github.com/ekalinin/gopuml/releases/download/v0.7.0/checksums.txt
 ```
 
 then check and unpack it:
 
 ```sh
 shasum -a 256 --ignore-missing -c checksums.txt   # sha256sum on linux
-tar xzf gopuml_0.6.0_darwin_arm64.tar.gz plantuml
+tar xzf gopuml_0.7.0_darwin_arm64.tar.gz plantuml
 ./plantuml --version
 ```
 
@@ -121,7 +121,7 @@ xattr -d com.apple.quarantine plantuml
 With Go 1.26 or later, the command line can also be installed from source:
 
 ```sh
-go install github.com/ekalinin/gopuml/cmd/plantuml@v0.6.0
+go install github.com/ekalinin/gopuml/cmd/plantuml@v0.7.0
 ```
 
 ## Building
@@ -273,7 +273,7 @@ from the same site in a browser or from local files in Node.js. Keep the
 archive layout intact. `make site` uses this build for the editor and its previews.
 Releases through v0.5.0 provide the standalone archive only.
 
-In the browser, the playground built from this checkout allows 30 seconds
+In the browser, the playground allows 30 seconds
 per library file, including the response body. A failed download leaves
 the source editable and hides the incomplete result. Edit again to retry
 the missing file. Successfully loaded files stay available in the tab.
