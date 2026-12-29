@@ -15,5 +15,5 @@
 // option (FileFormatOption.WithColorMapper(color.DarkModeMapper)).
 //
 // SVG, PNG and TXT output are ported (and NULL, which writes nothing).
-// Other formats and handwritten mode give an error wrapping ErrNotImplemented.
+// Other formats give an error wrapping ErrNotImplemented.
 package export

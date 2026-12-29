@@ -109,9 +109,6 @@ func (e *TextBlockExporter) ExportTo(w io.Writer) (ImageData, error) {
 	if e.stringBounderErr != nil {
 		return nil, e.stringBounderErr
 	}
-	if e.isHandwritten {
-		return nil, notImplemented(e.fileFormatOption.FileFormat(), "UGraphicHandwritten")
-	}
 	dim := e.calculateFinalDimension()
 	if err := e.stringBounder.Context().Err(); err != nil {
 		return nil, err
@@ -134,6 +131,9 @@ func (e *TextBlockExporter) ExportTo(w io.Writer) (ImageData, error) {
 	e.maybeDrawBorder(ug, dim)
 
 	ug = ug.Apply(klimt.NewUTranslate(e.margin.Left(), e.margin.Top()))
+	if e.isHandwritten {
+		ug = klimt.NewUGraphicHandwritten(ug)
+	}
 
 	e.textBlock.DrawU(ug)
 	if err := e.stringBounder.Context().Err(); err != nil {
@@ -359,8 +359,7 @@ type Builder struct {
 // NewBuilder returns a builder for a decorated text block and an output
 // format: white background (black in dark mode, or the background of the
 // text block when it has one), no margin, no metadata, seed 42, status 0.
-// isHandwritten selects the handwritten mode, which is not ported yet
-// (ExportTo gives an ErrNotImplemented error).
+// isHandwritten selects handwritten outlines for the text block.
 func NewBuilder(textBlock klimt.TextBlock, fileFormatOption FileFormatOption, isHandwritten bool) *Builder {
 	b := &Builder{textBlock: textBlock, fileFormatOption: fileFormatOption, isHandwritten: isHandwritten,
 		backcolor: color.White.WithDark(color.Black), margin: klimt.ClockwiseNone(), seed: 42,

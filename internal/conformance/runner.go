@@ -86,11 +86,8 @@ type HTTPRecord struct {
 	Body    FileRecord        `json:"body"`
 }
 
-// Output refusals the Go generator can identify from typed errors.
-const (
-	UnsupportedFormat = "unsupported-format"
-	Handwritten       = "handwritten"
-)
+// UnsupportedFormat marks a typed format rejection from the Go generator.
+const UnsupportedFormat = "unsupported-format"
 
 // KnownDifference permits one comparison kind in one format of one case.
 type KnownDifference struct {
@@ -113,7 +110,7 @@ func (k KnownDifference) valid() bool {
 	}
 	switch k.Format {
 	case "svg":
-		return k.Kind == "size" || k.Kind == "ssim" || k.Kind == "text" || k.Kind == Handwritten
+		return k.Kind == "size" || k.Kind == "ssim" || k.Kind == "text"
 	case "png":
 		return k.Kind == "size" || k.Kind == "ssim"
 	case "txt", "utxt":
@@ -401,7 +398,7 @@ func (r *Runner) compareBlock(res *CaseResult, c *Case, refDir, actDir string, r
 		ar, ok := actual[name]
 		if !ok {
 			kind := act.Rejected[name]
-			if kind != UnsupportedFormat && kind != Handwritten {
+			if kind != UnsupportedFormat {
 				res.fail(format, prefix+"missing output "+name)
 			} else {
 				res.check(format, kind, prefix, fmt.Errorf("%s rejected (%s)", name, kind))
@@ -441,7 +438,7 @@ func (r *Runner) compareRender(res *CaseResult, format, prefix string, refData, 
 	// A produced output rules out the documented rejection or parse error.
 	if k := res.Known; k != nil && k.Format == format {
 		switch k.Kind {
-		case UnsupportedFormat, Handwritten, "error":
+		case UnsupportedFormat, "error":
 			res.checked = true
 		}
 	}

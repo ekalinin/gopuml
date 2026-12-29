@@ -79,9 +79,11 @@ func (d *JsonDiagram) Description() string {
 	return "(Json)"
 }
 
-// DrawU draws the boxes, or the text that says the data cannot be read. The
-// handwritten drawing is not ported, so it draws the boxes as they are.
+// DrawU draws the boxes, or the text that says the data cannot be read.
 func (d *JsonDiagram) DrawU(ug klimt.UGraphic) {
+	if d.handwritten {
+		ug = klimt.NewUGraphicHandwritten(ug)
+	}
 	if d.root == nil {
 		display := klimt.DisplayWithNewlines(d.Pragma(),
 			"Your data does not sound like "+d.DiagramType().String()+" data")

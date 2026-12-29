@@ -20,7 +20,6 @@ import (
 	"github.com/ekalinin/gopuml/internal/conformance"
 	"github.com/ekalinin/gopuml/internal/core"
 	"github.com/ekalinin/gopuml/internal/engine"
-	"github.com/ekalinin/gopuml/internal/export"
 	"github.com/ekalinin/gopuml/internal/klimt/font"
 )
 
@@ -112,11 +111,11 @@ func (g *generator) renderCaseGo(meta *conformance.Meta, j diagramJob, out strin
 				var buf bytes.Buffer
 				img, err := b.Render(context.Background(), &buf, page, engine.Options{Format: ff})
 				name := fmt.Sprintf("block%d-page%d%s", i, page, ff.FileSuffix())
-				if kind := rejectedOutput(err); kind != "" {
+				if errors.Is(err, engine.ErrUnsupportedFormat) {
 					if bm.Rejected == nil {
 						bm.Rejected = make(map[string]string)
 					}
-					bm.Rejected[name] = kind
+					bm.Rejected[name] = conformance.UnsupportedFormat
 					continue
 				}
 				rm := conformance.RenderMeta{Width: int(img.Width), Height: int(img.Height), Status: img.Status}
@@ -134,18 +133,6 @@ func (g *generator) renderCaseGo(meta *conformance.Meta, j diagramJob, out strin
 		meta.Blocks = append(meta.Blocks, bm)
 	}
 	return nil
-}
-
-// rejectedOutput preserves the reason for an unavailable format across
-// the renderer/runner process boundary. Other failures stay failures.
-func rejectedOutput(err error) string {
-	if errors.Is(err, engine.ErrUnsupportedFormat) {
-		return conformance.UnsupportedFormat
-	}
-	if e, ok := errors.AsType[*export.NotImplementedError](err); ok && e.What == "UGraphicHandwritten" {
-		return conformance.Handwritten
-	}
-	return ""
 }
 
 // goBinary builds the command line once.

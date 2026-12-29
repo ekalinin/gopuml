@@ -1,0 +1,12 @@
+---
+id: styling/handwritten-skinparam
+family: uml
+type: sequence
+formats: [svg, png]
+scenarios:
+  - "styling: Deprecated handwritten skin parameter"
+---
+@startuml
+skinparam handwritten true
+A -> B : hello
+@enduml

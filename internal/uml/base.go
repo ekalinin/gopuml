@@ -204,9 +204,11 @@ func (b *Base) IsUseElk() bool { return b.useElk }
 // SetUseElk records "!pragma layout elk".
 func (b *Base) SetUseElk(use bool) { b.useElk = use }
 
-// IsHandwritten reports whether the diagram is drawn handwritten. Upstream
-// also reads "!option handwritten", which core.Factory does not carry yet.
-func (b *Base) IsHandwritten() bool { return b.skinParam.Handwritten() }
+// IsHandwritten reports whether either the skin parameter or the option
+// requests handwritten outlines.
+func (b *Base) IsHandwritten() bool {
+	return b.skinParam.Handwritten() || b.skinParam.Options().IsTrue(klimt.OptionHandwritten)
+}
 
 // LoadSkin is the "skin" command: it replaces the style sheet by the skin
 // file name + ".skin".

@@ -13052,6 +13052,56 @@ error SYNTAX_ERROR 1 Syntax Error?
 error.message Syntax Error? (Assumed diagram type: sequence)
 error.score 20
 error.last 1
+=== conformance/styling/handwritten-option.puml
+result SequenceDiagram
+description (2 participants)
+pages 1
+title NULL h=CENTER v=TOP at=null
+caption NULL h=CENTER v=BOTTOM at=null
+legend NULL h=CENTER v=BOTTOM at=null
+header NULL h=CENTER v=null at=null
+footer NULL h=CENTER v=null at=null
+mainframe NULL h=null v=null at=null
+scale null
+splitpages 1 1
+namespaceseparator null
+skinparamused false
+smetana false elk false
+footbox true
+hideunlinked false
+autoactivate false
+hidden []
+autonumber running=false current=null increment=0 last=
+defaultskin plantuml.skin
+participant A uid=part1 type=PARTICIPANT order=0 display=[A] underlined=[<u>A] stereo=null stereotop=false colors={} null url=null initiallife=0 lives=[] box=null at=2
+participant B uid=part2 type=PARTICIPANT order=0 display=[B] underlined=[<u>B] stereo=null stereotop=false colors={} null url=null initiallife=0 lives=[] box=null at=2
+event 0 Message p1=A p2=B multicast=[] label=[] numbered=[] number=null arrow=NORMAL(NONE NONE)(NORMAL NONE)false null parts=FULL/FULL thickness=1.0 reverse=false inclination=0 parallel=false brother=-1 life=[] first=false notes=[] url=null hasurl=false stereo=null anchors=null/null/null at=2
+=== conformance/styling/handwritten-skinparam.puml
+result SequenceDiagram
+description (2 participants)
+pages 1
+title NULL h=CENTER v=TOP at=null
+caption NULL h=CENTER v=BOTTOM at=null
+legend NULL h=CENTER v=BOTTOM at=null
+header NULL h=CENTER v=null at=null
+footer NULL h=CENTER v=null at=null
+mainframe NULL h=null v=null at=null
+scale null
+splitpages 1 1
+namespaceseparator null
+skinparamused true
+smetana false elk false
+footbox true
+hideunlinked false
+autoactivate false
+hidden []
+autonumber running=false current=null increment=0 last=
+warning 'skinparam handwritten' is deprecated: write '!option handwritten true' instead
+skinparam handwritten=true
+defaultskin plantuml.skin
+participant A uid=part1 type=PARTICIPANT order=0 display=[A] underlined=[<u>A] stereo=null stereotop=false colors={} null url=null initiallife=0 lives=[] box=null at=2
+participant B uid=part2 type=PARTICIPANT order=0 display=[B] underlined=[<u>B] stereo=null stereotop=false colors={} null url=null initiallife=0 lives=[] box=null at=2
+event 0 Message p1=A p2=B multicast=[] label=[hello] numbered=[hello] number=null arrow=NORMAL(NONE NONE)(NORMAL NONE)false null parts=FULL/FULL thickness=1.0 reverse=false inclination=0 parallel=false brother=-1 life=[] first=false notes=[] url=null hasurl=false stereo=null anchors=null/null/null at=2
 === conformance/styling/named-and-hex-colors.puml
 result error
 error SYNTAX_ERROR 1 Syntax Error?

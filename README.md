@@ -60,7 +60,8 @@ supported diagram type apart from dot diagrams.
 The preprocessor (`!include`, `!define`, functions, all 74 builtins, JSON),
 themes, skin parameters, styles and creole are supported, including diagrams
 embedded in text with `{{` ... `}}`, and so is the PREPROC output
-(`--preproc`).
+(`--preproc`). Use `!option handwritten true` for hand-drawn outlines in SVG
+and PNG.
 
 The standard library of upstream v1.2026.9 is bundled (`!include
 <C4/C4_Container>`, `!include <awslib/AWSCommon>` and the other libraries that
@@ -74,8 +75,8 @@ reported with an explicit
 "... diagrams are not supported yet" error image instead of a wrong drawing.
 
 Compatibility is measured against upstream PlantUML v1.2026.9 with a
-conformance suite of 1054 cases (upstream's Vega test corpus plus curated
-cases). Of these, 1008 pass, with 42 documented known differences
+conformance suite of 1057 cases (upstream's Vega test corpus plus curated
+cases). Of these, 1012 pass, with 41 documented known differences
 (`testdata/conformance/known-differences.yaml`) and 4 cases of diagram types
 that are not supported yet. Most SVG outputs are byte-identical to upstream's,
 except the encoded source in `<?plantuml-src ...?>`, which uses a different
@@ -338,13 +339,13 @@ still fails on a missing label in that SVG or incorrect TXT output.
 
 | Format | Allowed kinds |
 | --- | --- |
-| `svg` | `size`, `ssim`, `text`, `handwritten`, `error` |
+| `svg` | `size`, `ssim`, `text`, `error` |
 | `png` | `size`, `ssim` |
 | `txt`, `utxt` | `text`, `unsupported-format` |
 | `preproc` | `text` |
 
-`handwritten` and `unsupported-format` require the corresponding renderer
-error. A missing file alone never qualifies. An `error` entry requires the
+An `unsupported-format` entry requires the corresponding renderer error.
+A missing file alone never qualifies. An `error` entry requires the
 exact `error.line` and single message in `error.messages`. Missing references,
 unexpected crashes and loss of support for a case with an exception
 always fail.
