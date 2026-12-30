@@ -11,5 +11,5 @@
 
 - [x] 3.1 Run `make test wasm` and `make conformance REQUIRE=all` on arm64. Require zero failures, no stale exceptions and no other regressions (design D1).
 - [x] 3.2 Update README.md from the report and check site/index.html against its published release. Run `make lint` and `make provenance` (design D1).
-- [ ] 3.3 With user approval, push the branch, open a PR and verify test and conformance on Linux/amd64 with `GO_IN_IMAGE=1` (design D1).
+- [x] 3.3 With user approval, push the branch, open a PR and verify test and conformance on Linux/amd64 with `GO_IN_IMAGE=1` (design D1).
 - [x] 3.4 Run `openspec validate add-handwritten-rendering --strict` (design D1).
