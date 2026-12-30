@@ -5,51 +5,6 @@
   format: txt
   kind: text
   reason: "For opposite links on the same rank, gogv gives each curve equal endpoint heights. The TXT exporter draws a horizontal line. Graphviz 14.0.1 gives the endpoints different heights, so PlantUML leaves a gap."
-- id: vega/nonreg/group2712/down_direction
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2712/left_direction
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2712/reported_case
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2712/right_direction
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2903/left_to_right
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2903/nodesep_ranksep
-  format: svg
-  kind: ssim
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2903/reported_case
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2903/two_association_classes
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2903/without_association_class
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
 - id: vega/nonreg/group2904/all_visibilities
   format: svg
   kind: size
@@ -81,11 +36,6 @@
   reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
   resolvedBy: add-smetana-layout
 - id: vega/nonreg/group2904/role_without_visibility
-  format: svg
-  kind: size
-  reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
-  resolvedBy: add-smetana-layout
-- id: vega/nonreg/group2917/smetana_hide_class
   format: svg
   kind: size
   reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"

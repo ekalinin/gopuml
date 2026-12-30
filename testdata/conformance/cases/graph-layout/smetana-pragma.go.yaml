@@ -3,4 +3,4 @@ scenarios:
   - "graph-layout: Smetana pragma before the port"
 package: internal/svek
 test: TestSmetanaPragmaUsesEngineOfRender
-why: Upstream lays the diagram out with its Smetana port, whose node placement differs from dot (64x160 instead of 63x178 for A --> B), while this change uses the engine of the render.
+why: An SVG comparison cannot verify that the selected layout engine ran exactly once. The test also checks the Smetana canvas and class positions against the upstream SVG.

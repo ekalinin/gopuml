@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/svek/SvekResult.java
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/svek/Untranslated.java
+// Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/sdot/CucaDiagramFileMakerSmetana.java
 // Derived from PlantUML, (C) Copyright 2009-2024, Arnaud Roques, MIT License.
 
 package svek
@@ -91,15 +92,39 @@ func (r *SvekResult) Backcolor() color.HColor {
 	return style.Value(klimt.PNameBackGroundColor).AsColor(r.dotData.skinParam().IHtmlColorSet())
 }
 
-// CalculateDimension returns the size of the drawing; the first call moves
-// the graph so that it starts at (6, 6).
+// CalculateDimension measures the drawing and positions it on the first call.
 func (r *SvekResult) CalculateDimension(stringBounder font.StringBounder) geom.XDimension2D {
+	if r.clusterManager.smetanaCanvas {
+		if r.minMax == nil {
+			r.minMax = new(r.smetanaBounds(stringBounder))
+		}
+		return r.minMax.Dimension()
+	}
 	if r.minMax == nil {
 		mm := klimt.TextBlockUtilsMinMax(r, stringBounder, false)
 		r.minMax = &mm
 		r.clusterManager.MoveDelta(6-mm.MinX(), 6-mm.MinY())
 	}
 	return r.minMax.Dimension().DeltaWH(15, 15)
+}
+
+// smetanaBounds starts with the node boxes and extends the canvas where
+// labels and edges overflow. In top-down coordinates the six-point YMirror
+// offset adds to the root margin.
+func (r *SvekResult) smetanaBounds(stringBounder font.StringBounder) geom.MinMax {
+	box := geom.MinMaxEmpty(false)
+	for _, n := range r.clusterManager.bibliotekon.allNodes() {
+		box = box.AddPoint(n.Position()).AddPointXY(n.MinX()+n.Width(), n.MinY()+n.Height())
+	}
+	const margin = 6
+	r.clusterManager.MoveDelta(margin-box.MinX(), margin+6-box.MinY())
+	baseline := geom.MinMaxFromDim(box.Dimension().DeltaWH(2*margin+4, margin+16))
+	ink := klimt.TextBlockUtilsMinMax(r, stringBounder, false)
+	canvas := baseline.AddPointXY(ink.MinX(), ink.MinY()).AddPointXY(ink.MaxX(), ink.MaxY())
+	if canvas.MinX() < 0 || canvas.MinY() < 0 {
+		r.clusterManager.MoveDelta(-canvas.MinX(), -canvas.MinY())
+	}
+	return canvas
 }
 
 // ShapeType returns RECTANGLE.
