@@ -137,14 +137,32 @@ func TestSmetanaPragmaUsesEngineOfRender(t *testing.T) {
 	}
 }
 
-func TestSmetanaFallback(t *testing.T) {
-	for _, body := range []string{
-		"package P {\nclass A\nclass B\nA --> B\n}",
-		`A /"-tailOnly" --> B`,
-	} {
+func TestSmetanaRolesBetweenClasses(t *testing.T) {
+	// A single dash keeps the classes on the same rank. After rotation
+	// both roles and both multiplicities fit in the gap from y=60 to y=78.
+	src := `@startuml
+!pragma layout smetana
+left to right direction
+class A
+class B
+A "1"/"owner" -> "*"/"items" B
+@enduml
+`
+	svg, _, err := export1(t.Context(), parseSource(t, src), svek.Layout{Config: dot.Config{Host: noDotNamed}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inGap := regexp.MustCompile(`<text[^>]* y="7[0-7](\.[0-9]+)?"[^>]*>(1|\*|owner|items)</text>`)
+	if got := inGap.FindAllString(svg, -1); len(got) != 4 {
+		t.Errorf("want all four end labels between the classes, got %v", got)
+	}
+}
+
+func TestSmetanaGroupFallback(t *testing.T) {
+	for _, link := range []string{"A --> B", `A /"-tailOnly" --> B`} {
 		render := func(pragma string) string {
 			t.Helper()
-			src := "@startuml\n" + pragma + body + "\n@enduml\n"
+			src := "@startuml\n" + pragma + "package P {\nclass A\nclass B\n" + link + "\n}\n@enduml\n"
 			svg, _, err := export1(t.Context(), parseSource(t, src), svek.Layout{})
 			if err != nil {
 				t.Fatal(err)
@@ -152,7 +170,7 @@ func TestSmetanaFallback(t *testing.T) {
 			return sourceLines.ReplaceAllString(svg, "")
 		}
 		if render("!pragma layout smetana\n") != render("") {
-			t.Errorf("unexpected layout change for %s", body)
+			t.Errorf("unexpected layout change for %s", link)
 		}
 	}
 }

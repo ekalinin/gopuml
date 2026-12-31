@@ -2,6 +2,8 @@
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/svek/DotStringFactory.java
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/sdot/CucaDiagramFileMakerSmetana.java
 // Provenance: plantuml-mit 1.2026.9 gen/lib/common/shapes__c.java
+// Provenance: plantuml-mit 1.2026.9 gen/lib/common/postproc__c.java
+// Provenance: plantuml-mit 1.2026.9 gen/lib/label/xlabels__c.java
 // Derived from PlantUML, (C) Copyright 2009-2024, Arnaud Roques, MIT License.
 
 package svek
@@ -29,7 +31,6 @@ type DotStringFactory struct {
 	bibliotekon     *Bibliotekon
 	root            *Cluster
 	graphvizVersion dot.GraphvizVersion
-	smetanaCanvas   bool
 }
 
 func newDotStringFactory(bibliotekon *Bibliotekon, root *Cluster, diagramType core.DiagramType,
@@ -61,19 +62,10 @@ func (f *DotStringFactory) verticalDzeta(stringBounder font.StringBounder) float
 	return result / 10
 }
 
-// Smetana uses different layout rules for clusters and association roles.
-// Keep those on the ordinary layout path until their placement is ported.
+// Clusters use the ordinary layout until their Smetana placement is ported.
 func (f *DotStringFactory) useSmetanaCanvas() bool {
-	if f.diagramType != core.Class || !f.root.diagram.IsUseSmetana() ||
-		len(f.bibliotekon.allCluster) != 0 || len(f.bibliotekon.nodeKeys) == 0 {
-		return false
-	}
-	for _, edge := range f.bibliotekon.allLines {
-		if edge.link.Role1().OK || edge.link.Role2().OK {
-			return false
-		}
-	}
-	return true
+	return f.diagramType == core.Class && f.root.diagram.IsUseSmetana() &&
+		len(f.bibliotekon.allCluster) == 0 && len(f.bibliotekon.nodeKeys) != 0
 }
 
 // createDotString returns the DOT graph.
@@ -81,8 +73,7 @@ func (f *DotStringFactory) createDotString(stringBounder font.StringBounder, dot
 	dotStrings []string) string {
 	var sb strings.Builder
 
-	f.smetanaCanvas = f.useSmetanaCanvas()
-	if f.smetanaCanvas {
+	if f.bibliotekon.smetanaCanvas {
 		// Smetana lays boxes out in whole points. The images inside the
 		// boxes retain their original font and shape dimensions.
 		for _, node := range f.bibliotekon.allNodes() {
@@ -111,12 +102,12 @@ func (f *DotStringFactory) createDotString(stringBounder font.StringBounder, dot
 	for _, s := range dotStrings {
 		switch {
 		case strings.HasPrefix(s, "ranksep"):
-			if f.smetanaCanvas && f.skinParam.Ranksep() == 0 {
+			if f.bibliotekon.smetanaCanvas && f.skinParam.Ranksep() == 0 {
 				continue
 			}
 			sb.WriteString("ranksep=" + ranksepInches + ";")
 		case strings.HasPrefix(s, "nodesep"):
-			if f.smetanaCanvas && f.skinParam.Nodesep() == 0 {
+			if f.bibliotekon.smetanaCanvas && f.skinParam.Nodesep() == 0 {
 				continue
 			}
 			sb.WriteString("nodesep=" + nodesepInches + ";")
@@ -296,8 +287,54 @@ func (f *DotStringFactory) solve(svg string) {
 	if f.skinParam.DotSplines() == klimt.DotSplinesOrtho {
 		f.alignEdgesAtLabelNodes()
 	}
+	if f.bibliotekon.smetanaCanvas {
+		f.positionSmetanaLabels()
+		return
+	}
 	for _, line := range f.bibliotekon.allLines {
 		line.manageCollision(f.bibliotekon.allNodes())
+	}
+}
+
+// positionSmetanaLabels follows addXLabels and xladjust for the four corners
+// of a point at a link end. Smetana places labels before rotating the graph.
+// Keep the engine's position when all four corners are occupied.
+func (f *DotStringFactory) positionSmetanaLabels() {
+	var occupied []geom.RectangleArea
+	for _, node := range f.bibliotekon.allNodes() {
+		occupied = append(occupied, node.rectangleArea())
+	}
+	reserve := func(label geom.Positionable) {
+		p, d := label.Position(), label.Size()
+		occupied = append(occupied, geom.NewRectangleArea(p.X, p.Y, p.X+d.Width(), p.Y+d.Height()))
+	}
+	for _, line := range f.bibliotekon.allLines {
+		if line.labelXY != nil {
+			reserve(line.labelXY)
+		}
+	}
+	place := func(label geom.Positionable, end geom.XPoint2D) {
+		if label == nil {
+			return
+		}
+		w, h := label.Size().Width(), label.Size().Height()
+		corners := [...]geom.XPoint2D{end.Move(-w, -h), end.Move(-w, 0), end.Move(0, -h), end}
+		if f.skinParam.Rankdir() == geom.RankdirLeftToRight {
+			corners = [...]geom.XPoint2D{end.Move(-w, 0), end, end.Move(-w, -h), end.Move(0, -h)}
+		}
+		for _, p := range corners {
+			if roleLabelsIsFree(p, label.Size(), occupied, nil) {
+				label.MoveDelta(p.X-label.Position().X, p.Y-label.Position().Y)
+				break
+			}
+		}
+		reserve(label)
+	}
+	for _, line := range f.bibliotekon.allLines {
+		if line.dotPathInit != nil {
+			place(line.startTailLabelXY, line.dotPathInit.StartPoint())
+			place(line.endHeadLabelXY, line.dotPathInit.EndPoint())
+		}
 	}
 }
 

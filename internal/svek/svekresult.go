@@ -94,7 +94,7 @@ func (r *SvekResult) Backcolor() color.HColor {
 
 // CalculateDimension measures the drawing and positions it on the first call.
 func (r *SvekResult) CalculateDimension(stringBounder font.StringBounder) geom.XDimension2D {
-	if r.clusterManager.smetanaCanvas {
+	if r.clusterManager.bibliotekon.smetanaCanvas {
 		if r.minMax == nil {
 			r.minMax = new(r.smetanaBounds(stringBounder))
 		}
@@ -116,8 +116,9 @@ func (r *SvekResult) smetanaBounds(stringBounder font.StringBounder) geom.MinMax
 	for _, n := range r.clusterManager.bibliotekon.allNodes() {
 		box = box.AddPoint(n.Position()).AddPointXY(n.MinX()+n.Width(), n.MinY()+n.Height())
 	}
+	// The graph origin includes any space left of the nodes for end labels.
 	const margin = 6
-	r.clusterManager.MoveDelta(margin-box.MinX(), margin+6-box.MinY())
+	r.clusterManager.MoveDelta(margin, margin+6-box.MinY())
 	baseline := geom.MinMaxFromDim(box.Dimension().DeltaWH(2*margin+4, margin+16))
 	ink := klimt.TextBlockUtilsMinMax(r, stringBounder, false)
 	canvas := baseline.AddPointXY(ink.MinX(), ink.MinY()).AddPointXY(ink.MaxX(), ink.MaxY())

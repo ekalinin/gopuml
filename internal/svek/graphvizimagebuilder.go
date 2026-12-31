@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/svek/GraphvizImageBuilder.java
+// Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/sdot/CucaDiagramFileMakerSmetana.java
 // Derived from PlantUML, (C) Copyright 2009-2024, Arnaud Roques, MIT License.
 
 package svek
@@ -123,18 +124,21 @@ func (b *graphvizImageBuilder) buildImage(stringBounder font.StringBounder, dotS
 	b.printGroups(stringBounder, b.dotData.rootGroup())
 	b.printEntities(stringBounder, b.unpackagedEntities())
 
-	for _, link := range b.dotData.links {
-		if link.IsRemoved() {
-			continue
-		}
-		if link.Role1().OK || link.Role2().OK {
+	bibliotekon := b.dotStringFactory.bibliotekon
+	bibliotekon.smetanaCanvas = b.dotStringFactory.useSmetanaCanvas()
+	// Smetana reserves only the end label in the layout. The role on the
+	// other side of the line contributes to the measured canvas instead.
+	if !bibliotekon.smetanaCanvas {
+		for _, link := range b.dotData.links {
+			if link.IsRemoved() || (!link.Role1().OK && !link.Role2().OK) {
+				continue
+			}
 			reserveRoomForRoles(link, b.dotData.skinParam(), stringBounder,
 				b.styleArrowCardinality(link.Stereotype()).MergedStyle(link.StyleBuilder()).
 					FontConfiguration(b.dotData.skinParam().IHtmlColorSet(), nil))
 		}
 	}
 
-	bibliotekon := b.dotStringFactory.bibliotekon
 	for _, link := range b.dotData.links {
 		if link.IsRemoved() {
 			continue
@@ -183,8 +187,11 @@ func (b *graphvizImageBuilder) addLink(link *abel.Link, stringBounder font.Strin
 	skinParam := b.dotData.skinParam()
 	labelFont := b.defaultStyleDefinitionArrow(link.Stereotype()).MergedStyle(link.StyleBuilder()).
 		FontConfiguration(skinParam.IHtmlColorSet(), nil)
-	cardinalityFont := b.styleArrowCardinality(link.Stereotype()).MergedStyle(link.StyleBuilder()).
-		FontConfiguration(skinParam.IHtmlColorSet(), nil)
+	cardinalityFont := labelFont
+	if !bibliotekon.smetanaCanvas {
+		cardinalityFont = b.styleArrowCardinality(link.Stereotype()).MergedStyle(link.StyleBuilder()).
+			FontConfiguration(skinParam.IHtmlColorSet(), nil)
+	}
 	line := newSvekEdge(link, skinParam, stringBounder, labelFont, cardinalityFont, bibliotekon, b.pragma,
 		b.dotStringFactory.graphvizVersion)
 	bibliotekon.addLine(line)
