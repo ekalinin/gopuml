@@ -85,10 +85,27 @@ func rasterSampled(edges []edge, clip irect, evenOdd bool, subX, subY int) *mask
 		dir int
 	}
 	nsub := h * subY
-	rows := make([][]crossing, nsub)
 	sy0 := r.y0 * subY
 	minX, maxX := r.x0*subX, r.x1*subX
 	fx, fy := float64(subX), float64(subY)
+	// A handwritten outline can cross hundreds of sub-scanlines. Count
+	// active edges from their endpoints so all rows share one allocation.
+	rowIndex := func(y float64) int {
+		return min(max(int(math.Ceil(y-0.5)), sy0), sy0+nsub) - sy0
+	}
+	offsets := make([]int, nsub+1)
+	for _, e := range edges {
+		a, b := rowIndex(float64(e.y0*fy)), rowIndex(float64(e.y1*fy))
+		offsets[min(a, b)]++
+		offsets[max(a, b)]--
+	}
+	active, total := 0, 0
+	for i := range nsub {
+		active += offsets[i]
+		offsets[i] = total
+		total += active
+	}
+	crossings := make([]crossing, total)
 	for _, e := range edges {
 		ya, yb := float64(e.y0*fy), float64(e.y1*fy)
 		if ya == yb {
@@ -99,16 +116,14 @@ func rasterSampled(edges []edge, clip irect, evenOdd bool, subX, subY int) *mask
 		if ya > yb {
 			ya, yb, xa, xb, dir = yb, ya, xb, xa, -1
 		}
-		first := int(math.Ceil(ya - 0.5))
-		last := int(math.Ceil(yb - 0.5))
-		first = max(first, sy0)
-		last = min(last, sy0+nsub)
+		first, last := rowIndex(ya), rowIndex(yb)
 		slope := (xb - xa) / (yb - ya)
 		for s := first; s < last; s++ {
-			x := xa + float64((float64(s)+0.5-ya)*slope)
+			x := xa + float64((float64(sy0+s)+0.5-ya)*slope)
 			xi := int(math.Ceil(x - 0.5))
 			xi = min(max(xi, minX), maxX)
-			rows[s-sy0] = append(rows[s-sy0], crossing{x: xi, dir: dir})
+			crossings[offsets[s]] = crossing{x: xi, dir: dir}
+			offsets[s]++
 		}
 	}
 	m := &mask{r: r, a: make([]uint8, w*h)}
@@ -142,11 +157,15 @@ func rasterSampled(edges []edge, clip irect, evenOdd bool, subX, subY int) *mask
 			d[pb+1] -= fb
 		}
 	}
+	// After filling, each offset points just past the end of its row.
+	begin := 0
 	for row := range h {
 		clear(d)
 		any := false
 		for k := range subY {
-			cs := rows[row*subY+k]
+			end := offsets[row*subY+k]
+			cs := crossings[begin:end]
+			begin = end
 			if len(cs) == 0 {
 				continue
 			}

@@ -39,12 +39,7 @@ func TestNotImplementedFormats(t *testing.T) {
 			t.Errorf("%s: wrote %d bytes", f, buf.Len())
 		}
 	}
-	_, err := export.NewBuilder(rectBlock(), export.NewFileFormatOption(font.FormatSVG), true).Build().
-		ExportTo(&bytes.Buffer{})
-	if !errors.Is(err, export.ErrNotImplemented) || !strings.Contains(err.Error(), "UGraphicHandwritten") {
-		t.Errorf("handwritten: %v", err)
-	}
-	_, err = export.NewBuilder(rectBlock(), export.NewFileFormatOption(font.FormatPREPROC), false).Build().
+	_, err := export.NewBuilder(rectBlock(), export.NewFileFormatOption(font.FormatPREPROC), false).Build().
 		ExportTo(&bytes.Buffer{})
 	if err == nil || errors.Is(err, export.ErrNotImplemented) {
 		t.Errorf("unsupported format: %v", err)

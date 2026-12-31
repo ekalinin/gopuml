@@ -26379,6 +26379,10 @@ not activity3
 not activity3
 === allconf/styling/gradient-fill.puml
 not activity3
+=== allconf/styling/handwritten-option.puml
+not activity3
+=== allconf/styling/handwritten-skinparam.puml
+not activity3
 === allconf/styling/named-and-hex-colors.puml
 not activity3
 === allconf/styling/scale-factor.puml

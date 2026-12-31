@@ -100,10 +100,6 @@
   kind: size
   reason: "the case sets '!pragma layout smetana': upstream lays it out with its Smetana port, this release with gogv"
   resolvedBy: add-smetana-layout
-- id: vega/nonreg/warnings/skinparam_handwritten
-  format: svg
-  kind: handwritten
-  reason: the handwritten drawing (upstream's UGraphicHandwritten) is not ported, so the diagram is not drawn
 - id: vega/nonreg/yaml/theme-with-empty-style-block
   format: svg
   kind: error

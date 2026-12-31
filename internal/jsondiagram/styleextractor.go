@@ -102,7 +102,7 @@ func (e *StyleExtractor) Lines() []string { return e.list }
 func (e *StyleExtractor) Title() string { return e.title }
 
 // IsHandwritten reports whether a skinparam line before the data asks for a
-// handwritten drawing, which this release does not draw.
+// handwritten drawing.
 func (e *StyleExtractor) IsHandwritten() bool { return e.handwritten }
 
 // Scale returns the scale line, empty for none.

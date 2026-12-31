@@ -48,6 +48,32 @@ func TestRenderSVG(t *testing.T) {
 	}
 }
 
+func TestHandwrittenOptionPerBlock(t *testing.T) {
+	const enabled = "@startuml\n!option handwritten true\nA -> B\n@enduml\n"
+	const disabled = "@startuml\n!option handwritten false\nA -> B\n@enduml\n"
+	const plain = "@startuml\nA -> B\n@enduml\n"
+	blocks, err := Inspect(t.Context(), enabled+plain+disabled, nil)
+	if err != nil || len(blocks) != 3 {
+		t.Fatalf("Inspect: %d blocks, error %v", len(blocks), err)
+	}
+	// Omit the source so that only the drawing affects the comparison.
+	draw := func(index int) []byte {
+		t.Helper()
+		var buf bytes.Buffer
+		if _, err := blocks[index].Render(t.Context(), &buf, 0, &Options{Format: PNG, NoMetadata: true}); err != nil {
+			t.Fatal(err)
+		}
+		return buf.Bytes()
+	}
+	hand, normal := draw(0), draw(1)
+	if bytes.Equal(hand, normal) || !bytes.Equal(normal, draw(2)) {
+		t.Error("only the first block should have handwritten outlines")
+	}
+	if !bytes.Equal(hand, draw(0)) {
+		t.Error("handwritten outlines changed on repeat rendering")
+	}
+}
+
 func TestRenderSelectDiagram(t *testing.T) {
 	// Spec scenario "Select the second diagram".
 	src := seqSource + "@startuml\nCarol -> Dave : second\nnewpage\nDave -> Carol : page 2\n@enduml\n"

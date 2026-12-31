@@ -1,0 +1,12 @@
+---
+id: styling/handwritten-option
+family: uml
+type: sequence
+formats: [svg, png]
+scenarios:
+  - "styling: Handwritten option"
+---
+@startuml
+!option handwritten true
+A -> B
+@enduml

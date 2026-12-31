@@ -39,6 +39,35 @@ func expectPanic(t *testing.T, f func()) (msg string) {
 	return ""
 }
 
+func TestSampledCrossingsStayOnTheirRow(t *testing.T) {
+	// Overlapping rectangles, then an empty row and a clipped rectangle.
+	edges := polyEdges([][]float64{
+		{-2, 0, 5, 0, 5, 5, -2, 5},
+		{3, 3, 7, 3, 7, 4, 3, 4},
+		{4, 6, 5, 6, 5, 9, 4, 9},
+	})
+	clip := irect{2, 2, 6, 7}
+	for _, samples := range [][2]int{{1, 1}, {marlinSubX, marlinSubY}} {
+		for _, evenOdd := range []bool{false, true} {
+			m := rasterSampled(edges, clip, evenOdd, samples[0], samples[1])
+			overlap := uint8(255)
+			if evenOdd {
+				overlap = 0
+			}
+			want := []byte{
+				255, 255, 255, 0,
+				255, overlap, overlap, 255,
+				255, 255, 255, 0,
+				0, 0, 0, 0,
+				0, 0, 255, 0,
+			}
+			if m == nil || m.r != clip || !bytes.Equal(m.a, want) {
+				t.Errorf("samples %v, evenOdd %v: got %+v, want %v", samples, evenOdd, m, want)
+			}
+		}
+	}
+}
+
 func TestImageLimit(t *testing.T) {
 	for v, want := range map[string]int{"": 4096, "1000": 1000, "abc": 4096, "-5": 4096, "12a": 4096} {
 		if got, err := ImageLimit(v); got != want || err != nil {

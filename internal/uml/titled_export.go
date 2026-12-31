@@ -66,8 +66,7 @@ func ExportTitled(w io.Writer, d TitledDiagram, title DisplayPositioned, raw fun
 	return builder.Build().ExportTo(w)
 }
 
-// chromeWarnings is TitledDiagram.getWarnings without duplicates. The
-// warnings of the preprocessor (!option) do not reach the diagram yet.
+// chromeWarnings is TitledDiagram.getWarnings without duplicates.
 func (b *Base) chromeWarnings() []*klimt.Warning {
 	var result []*klimt.Warning
 	for _, w := range b.Warnings() {

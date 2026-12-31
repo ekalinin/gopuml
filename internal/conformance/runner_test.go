@@ -204,14 +204,15 @@ func TestKnownSizeDoesNotExcuseOtherFailures(t *testing.T) {
 }
 
 func TestKnownRejectionRequiresTypedCause(t *testing.T) {
-	const name = "block0-page0.svg"
-	c := &Case{ID: "a", Formats: []string{"svg"}}
-	known := map[string]KnownDifference{"a": {ID: "a", Format: "svg", Kind: Handwritten}}
+	name := "block0-page0.atxt"
+	c := &Case{ID: "a", Formats: []string{"txt"}}
+	known := map[string]KnownDifference{"a": {ID: "a", Format: "txt", Kind: UnsupportedFormat}}
 	ref, act := newTree(t), newTree(t)
-	ref.write("a/meta.json", sequenceMeta("a", 100, 50))
 	m := sequenceMeta("a", 100, 50)
+	m.Blocks[0].Renders = []RenderMeta{{File: &name}}
+	ref.write("a/meta.json", m)
 	m.Blocks[0].Renders = nil
-	m.Blocks[0].Rejected = map[string]string{name: Handwritten}
+	m.Blocks[0].Rejected = map[string]string{name: UnsupportedFormat}
 	check := func(want string) {
 		t.Helper()
 		act.write("a/meta.json", m)
@@ -221,20 +222,24 @@ func TestKnownRejectionRequiresTypedCause(t *testing.T) {
 		}
 	}
 	check(StatusFail) // Missing reference file.
-	ref.write("a/"+name, svgHello)
+	ref.write("a/"+name, "hello")
 	check(StatusKnown)
 	m.Blocks[0].Rejected = nil
 	check(StatusFail) // No reason for the missing output.
 	m.Blocks[0].Renders = []RenderMeta{{Status: 503}}
 	check(StatusFail)
-	m = sequenceMeta("a", 100, 50)
-	act.write("a/"+name, svgHello)
+	m.Blocks[0].Renders = []RenderMeta{{File: &name}}
+	act.write("a/"+name, "hello")
 	check(StatusKnownPass)
 
 	// A different diagnostic on the same line is a new failure.
+	c.Formats = []string{"svg"}
+	m = sequenceMeta("a", 100, 50)
 	yaml := sequenceMeta("a", 100, 50)
 	yaml.Blocks[0].Type = "YAML"
 	ref.write("a/meta.json", yaml)
+	ref.write("a/block0-page0.svg", svgHello)
+	act.write("a/block0-page0.svg", svgHello)
 	known["a"] = KnownDifference{ID: "a", Format: "svg", Kind: "error", Error: &ErrorMeta{Line: 2, Messages: []string{"Cannot load theme amiga"}}}
 	m.Blocks[0].Type = "ERROR"
 	m.Blocks[0].Error = &ErrorMeta{Line: 2, Messages: []string{"Cannot load theme amiga"}}

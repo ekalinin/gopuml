@@ -1,0 +1,12 @@
+---
+id: styling/handwritten-json
+family: json
+type: json
+formats: [svg, png]
+scenarios:
+  - "styling: Handwritten data boxes"
+---
+@startjson
+skinparam handwritten true
+{"key":"value"}
+@endjson
