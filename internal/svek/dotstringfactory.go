@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/svek/DotStringFactory.java
+// Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/sdot/CucaDiagramFileMakerSmetana.java
+// Provenance: plantuml-mit 1.2026.9 gen/lib/common/shapes__c.java
 // Derived from PlantUML, (C) Copyright 2009-2024, Arnaud Roques, MIT License.
 
 package svek
@@ -27,6 +29,7 @@ type DotStringFactory struct {
 	bibliotekon     *Bibliotekon
 	root            *Cluster
 	graphvizVersion dot.GraphvizVersion
+	smetanaCanvas   bool
 }
 
 func newDotStringFactory(bibliotekon *Bibliotekon, root *Cluster, diagramType core.DiagramType,
@@ -58,11 +61,34 @@ func (f *DotStringFactory) verticalDzeta(stringBounder font.StringBounder) float
 	return result / 10
 }
 
+// Smetana uses different layout rules for clusters and association roles.
+// Keep those on the ordinary layout path until their placement is ported.
+func (f *DotStringFactory) useSmetanaCanvas() bool {
+	if f.diagramType != core.Class || !f.root.diagram.IsUseSmetana() ||
+		len(f.bibliotekon.allCluster) != 0 || len(f.bibliotekon.nodeKeys) == 0 {
+		return false
+	}
+	for _, edge := range f.bibliotekon.allLines {
+		if edge.link.Role1().OK || edge.link.Role2().OK {
+			return false
+		}
+	}
+	return true
+}
+
 // createDotString returns the DOT graph.
 func (f *DotStringFactory) createDotString(stringBounder font.StringBounder, dotMode DotMode,
 	dotStrings []string) string {
 	var sb strings.Builder
 
+	f.smetanaCanvas = f.useSmetanaCanvas()
+	if f.smetanaCanvas {
+		// Smetana lays boxes out in whole points. The images inside the
+		// boxes retain their original font and shape dimensions.
+		for _, node := range f.bibliotekon.allNodes() {
+			node.dimImage = new(geom.NewXDimension2D(math.Round(node.Width()), math.Round(node.Height())))
+		}
+	}
 	nodesep := f.horizontalDzeta(stringBounder)
 	if nodesep < float64(f.minNodeSep()) {
 		nodesep = float64(f.minNodeSep())
@@ -85,8 +111,14 @@ func (f *DotStringFactory) createDotString(stringBounder font.StringBounder, dot
 	for _, s := range dotStrings {
 		switch {
 		case strings.HasPrefix(s, "ranksep"):
+			if f.smetanaCanvas && f.skinParam.Ranksep() == 0 {
+				continue
+			}
 			sb.WriteString("ranksep=" + ranksepInches + ";")
 		case strings.HasPrefix(s, "nodesep"):
+			if f.smetanaCanvas && f.skinParam.Nodesep() == 0 {
+				continue
+			}
 			sb.WriteString("nodesep=" + nodesepInches + ";")
 		default:
 			sb.WriteString(s)

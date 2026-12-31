@@ -121,9 +121,38 @@ func TestSmetanaPragmaUsesEngineOfRender(t *testing.T) {
 		if counting.calls != 1 {
 			t.Errorf("%s: the engine ran %d times", engineName, counting.calls)
 		}
+		if engineName == "smetana" {
+			// PlantUML MIT 1.2026.9, testdata/golden/smetana.svg.
+			for _, attr := range []string{`viewBox="0 0 64 160"`, `x="6" y="12"`, `x="6" y="96"`} {
+				if !strings.Contains(got, attr) {
+					t.Errorf("missing Smetana geometry %s", attr)
+				}
+			}
+			continue
+		}
 		// The pragma line moves the source lines of the elements.
 		if sourceLines.ReplaceAllString(got, "") != sourceLines.ReplaceAllString(want, "") {
 			t.Errorf("%s: the drawing differs from the layout without the pragma", engineName)
+		}
+	}
+}
+
+func TestSmetanaFallback(t *testing.T) {
+	for _, body := range []string{
+		"package P {\nclass A\nclass B\nA --> B\n}",
+		`A /"-tailOnly" --> B`,
+	} {
+		render := func(pragma string) string {
+			t.Helper()
+			src := "@startuml\n" + pragma + body + "\n@enduml\n"
+			svg, _, err := export1(t.Context(), parseSource(t, src), svek.Layout{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return sourceLines.ReplaceAllString(svg, "")
+		}
+		if render("!pragma layout smetana\n") != render("") {
+			t.Errorf("unexpected layout change for %s", body)
 		}
 	}
 }
