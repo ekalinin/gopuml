@@ -14,7 +14,8 @@ import (
 // Bibliotekon holds the nodes, edges and clusters of one layout, and the
 // color sequence that names them in the DOT graph.
 type Bibliotekon struct {
-	allCluster []*Cluster
+	smetanaCanvas bool
+	allCluster    []*Cluster
 
 	// nodeMap is upstream's LinkedHashMap<Entity, SvekNode>.
 	nodeKeys []*abel.Entity

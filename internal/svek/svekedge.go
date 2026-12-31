@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/svek/SvekEdge.java
+// Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/sdot/CucaDiagramFileMakerSmetana.java
+// Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/sdot/SmetanaEdge.java
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/cruise/XAbstractEdge.java
 // Provenance: plantuml-mit 1.2026.9 net/sourceforge/plantuml/cruise/XEdge.java
 // Derived from PlantUML, (C) Copyright 2009-2024, Arnaud Roques, MIT License.
@@ -149,11 +151,11 @@ func newSvekEdge(link *abel.Link, skinParam klimt.ISkinParam, stringBounder font
 	}
 	e := &SvekEdge{link: link, skinParam: skinParam, bibliotekon: bibliotekon}
 
-	if graphvizVersion.UseShieldForQuantifier() &&
+	if !bibliotekon.smetanaCanvas && graphvizVersion.UseShieldForQuantifier() &&
 		(link.LinkArg().Quantifier1().OK || link.LinkArg().Role1().OK) {
 		link.Entity1().EnsureMargins(klimt.MarginsUniform(16))
 	}
-	if graphvizVersion.UseShieldForQuantifier() &&
+	if !bibliotekon.smetanaCanvas && graphvizVersion.UseShieldForQuantifier() &&
 		(link.LinkArg().Quantifier2().OK || link.LinkArg().Role2().OK) {
 		link.Entity2().EnsureMargins(klimt.MarginsUniform(16))
 	}
@@ -254,6 +256,22 @@ func newSvekEdge(link *abel.Link, skinParam klimt.ISkinParam, stringBounder font
 	}
 	if r := link.Role2(); r.OK {
 		e.endHeadRoleText = roleLabelsCreate(r.S, skinParam.Pragma(), cardinalityFont, skinParam)
+	}
+
+	if bibliotekon.smetanaCanvas {
+		withMargin := func(label klimt.TextBlock) klimt.TextBlock {
+			if klimt.TextBlockUtilsIsEmpty(label, stringBounder) {
+				return label
+			}
+			return klimt.TextBlockUtilsWithMargin(label, 1, 1)
+		}
+		e.startTailText = withMargin(e.startTailText)
+		e.startTailRoleText = withMargin(e.startTailRoleText)
+		e.endHeadText = withMargin(e.endHeadText)
+		e.endHeadRoleText = withMargin(e.endHeadRoleText)
+		if link.Note() == nil {
+			e.labelText = withMargin(e.labelText)
+		}
 	}
 
 	if link.Type().MiddleDecor() == decoration.LinkMiddleDecorNone {
@@ -547,7 +565,7 @@ func (e *SvekEdge) solveLine(fullSvg SvgResult) {
 			e.dotPath = e.dotPath.Reverse()
 		}
 	}
-	// Used for Kal
+	// Keep the original path for Kal and Smetana roles.
 	e.dotPathInit = e.dotPath.Copy()
 
 	if e.projectionCluster != nil {
@@ -768,6 +786,11 @@ func (e *SvekEdge) DrawU(ug klimt.UGraphic) {
 		e.labelText.DrawU(ug.Apply(klimt.NewUTranslate(x+e.labelXY.Position().X+e.labelShield,
 			y+e.labelXY.Position().Y+e.labelShield)))
 	}
+	rolePath := e.dotPath
+	if e.bibliotekon.smetanaCanvas {
+		// SmetanaEdge samples the path before arrowheads shorten it.
+		rolePath = e.dotPathInit
+	}
 	if e.startTailLabelXY != nil {
 		pos := e.startTailLabelXY.Position()
 		labelX := x + pos.X
@@ -775,8 +798,8 @@ func (e *SvekEdge) DrawU(ug klimt.UGraphic) {
 		if e.startTailText != nil {
 			e.startTailText.DrawU(ug.Apply(klimt.NewUTranslate(labelX, labelY)))
 			if e.startTailRoleText != nil {
-				e.drawRoleLabel(ug, e.startTailRoleText, e.startTailText, pos, e.dotPath.StartPoint(),
-					e.dotPath.EndPoint(), e.dotPath.Sample(), x, y)
+				e.drawRoleLabel(ug, e.startTailRoleText, e.startTailText, pos, rolePath.StartPoint(),
+					rolePath.EndPoint(), rolePath.Sample(), x, y)
 			}
 		} else if e.startTailRoleText != nil {
 			e.startTailRoleText.DrawU(ug.Apply(klimt.NewUTranslate(labelX, labelY)))
@@ -789,8 +812,8 @@ func (e *SvekEdge) DrawU(ug klimt.UGraphic) {
 		if e.endHeadText != nil {
 			e.endHeadText.DrawU(ug.Apply(klimt.NewUTranslate(labelX, labelY)))
 			if e.endHeadRoleText != nil {
-				e.drawRoleLabel(ug, e.endHeadRoleText, e.endHeadText, pos, e.dotPath.EndPoint(),
-					e.dotPath.StartPoint(), e.dotPath.Sample(), x, y)
+				e.drawRoleLabel(ug, e.endHeadRoleText, e.endHeadText, pos, rolePath.EndPoint(),
+					rolePath.StartPoint(), rolePath.Sample(), x, y)
 			}
 		} else if e.endHeadRoleText != nil {
 			e.endHeadRoleText.DrawU(ug.Apply(klimt.NewUTranslate(labelX, labelY)))
